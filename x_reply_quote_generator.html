@@ -1,0 +1,3369 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reply Forge — X Composer</title>
+
+<!-- ======= PWA / iOS Home Screen 対応 ======= -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ReplyForge">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no">
+<!-- Inline SVG icon (favicon + apple-touch-icon) -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%230a0a0a' rx='20'/%3E%3Ctext x='50' y='68' text-anchor='middle' font-family='Georgia,serif' font-style='italic' font-weight='900' font-size='62' fill='%23f0ff3a'%3ER%3C/text%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' fill='%230a0a0a' rx='36'/%3E%3Ctext x='90' y='124' text-anchor='middle' font-family='Georgia,serif' font-style='italic' font-weight='900' font-size='112' fill='%23f0ff3a'%3ER%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,600;9..144,800;9..144,900&family=Noto+Sans+JP:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0a0a;
+    --bg-2:#111111;
+    --bg-3:#161616;
+    --ink:#f4f1ea;
+    --ink-dim:#9a958c;
+    --ink-faint:#5a564f;
+    --accent:#f0ff3a;       /* electric lime */
+    --accent-2:#ff5b3a;     /* burnt orange */
+    --accent-3:#7ad3ff;     /* cool cyan */
+    --line:#262626;
+    --line-2:#1c1c1c;
+    --ok:#7cffb2;
+    --warn:#ffb84d;
+    --err:#ff6b6b;
+    --mono:'JetBrains Mono', ui-monospace, monospace;
+    --serif:'Fraunces', 'Times New Roman', serif;
+    --jp:'Noto Sans JP', system-ui, sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--bg);color:var(--ink);font-family:var(--jp);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  body{
+    min-height:100vh;
+    background-image:
+      radial-gradient(circle at 20% 0%, rgba(240,255,58,0.04), transparent 40%),
+      radial-gradient(circle at 80% 100%, rgba(255,91,58,0.04), transparent 40%);
+  }
+  /* grain texture - desktop only (iOS Safariで重く見え方が悪い) */
+  body::before{
+    content:'';position:fixed;inset:0;pointer-events:none;z-index:1;opacity:0.4;
+    background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.08 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    mix-blend-mode:overlay;
+  }
+  @media (max-width:980px){
+    body::before{display:none}  /* スマホでは粒子テクスチャを切る */
+  }
+  ::selection{background:var(--accent);color:#000}
+  button{
+    font-family:inherit;cursor:pointer;border:none;background:none;color:inherit;
+    -webkit-tap-highlight-color:rgba(240,255,58,0.2);
+    touch-action:manipulation;
+    -webkit-appearance:none;appearance:none;
+  }
+  input,textarea,select{
+    font-family:inherit;color:inherit;background:none;border:none;outline:none;
+    -webkit-appearance:none;appearance:none;
+    font-size:16px; /* iOS Safariのズーム回避(16px未満だと自動ズームされる) */
+  }
+  textarea{resize:vertical}
+  a{-webkit-tap-highlight-color:rgba(240,255,58,0.2)}
+  /* iOS Safariのバウンドスクロール対策 */
+  html{-webkit-text-size-adjust:100%}
+
+  /* ======= LAYOUT ======= */
+  .shell{display:grid;grid-template-columns:280px 1fr;min-height:100vh;position:relative}
+  @media (min-width:981px){
+    .shell{z-index:2}
+  }
+  @media (max-width:980px){
+    .shell{grid-template-columns:1fr;z-index:auto}
+    body{padding-bottom:74px} /* ボトムタブのスペース */
+  }
+
+  /* ======= BOTTOM TABS (mobile only, iOS Safari完全対応) ======= */
+  .bottom-tabs{display:none}
+  @media (max-width:980px){
+    .bottom-tabs{
+      display:flex;position:fixed;bottom:0;left:0;right:0;z-index:90;
+      background:var(--bg-2);border-top:1px solid var(--line);
+      padding:6px 4px calc(6px + env(safe-area-inset-bottom));
+      justify-content:space-around;
+    }
+    .btab{
+      flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+      padding:6px 4px;text-decoration:none;color:var(--ink-faint);
+      font-family:var(--mono);font-size:9px;letter-spacing:0.1em;
+      border-radius:8px;min-height:48px;
+      -webkit-tap-highlight-color:rgba(240,255,58,0.2);
+      transition:color .15s, background .15s;
+    }
+    .btab:active{background:var(--bg-3)}
+    .btab.active{color:var(--accent)}
+    .btab-ic{font-size:18px;line-height:1;margin-bottom:3px;font-family:var(--serif)}
+    .btab-lbl{font-weight:700}
+    .btab.active .btab-ic{filter:drop-shadow(0 0 6px var(--accent))}
+    /* span内クリックイベント透過 */
+    .btab *{pointer-events:none}
+  }
+
+  /* ======= DEBUG LOG (画面内コンソール) ======= */
+  .debug-toggle{
+    display:none;
+    position:fixed;bottom:80px;right:14px;z-index:500;
+    width:42px;height:42px;border-radius:50%;
+    background:var(--bg-3);border:1px solid var(--line);
+    color:var(--ink);font-size:18px;
+    box-shadow:0 4px 12px rgba(0,0,0,0.4);
+  }
+  .debug-toggle.active{
+    background:var(--accent);color:#000;border-color:var(--accent);
+  }
+  .debug-log{
+    display:none;
+    position:fixed;bottom:80px;right:14px;left:14px;z-index:499;
+    background:var(--bg);border:1px solid var(--accent-3);border-radius:8px;
+    max-height:50vh;overflow:hidden;flex-direction:column;
+    box-shadow:0 8px 24px rgba(0,0,0,0.6);
+  }
+  .debug-log.show{display:flex}
+  .debug-log-head{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    padding:8px 10px;background:var(--bg-2);border-bottom:1px solid var(--line);
+    font-family:var(--mono);font-size:10px;letter-spacing:0.15em;color:var(--accent-3);
+  }
+  .debug-log-head button{
+    font-family:var(--mono);font-size:10px;color:var(--ink-dim);
+    padding:4px 8px;border:1px solid var(--line);border-radius:4px;
+  }
+  .debug-log-body{
+    flex:1;overflow-y:auto;padding:10px;
+    font-family:var(--mono);font-size:11px;line-height:1.6;
+  }
+  .dbg-line{padding:2px 0;border-bottom:1px dotted var(--line-2);word-break:break-all}
+  .dbg-line.err{color:var(--err)}
+  .dbg-line.ok{color:var(--ok)}
+  .dbg-line.warn{color:var(--warn)}
+  .dbg-line .ts{color:var(--ink-faint);margin-right:6px}
+  @media (max-width:980px){
+    .debug-toggle{display:flex;align-items:center;justify-content:center}
+  }
+
+  /* ======= MOBILE SIDEBAR TOGGLE (CSS-only) ======= */
+  .sb-toggle{position:absolute;left:-9999px;opacity:0;pointer-events:none}
+
+  /* ======= MOBILE HEADER (visible only on small screens) ======= */
+  .mobile-bar{
+    display:none;
+    position:sticky;top:0;z-index:50;
+    padding:14px 18px;background:var(--bg-2);border-bottom:1px solid var(--line);
+    align-items:center;justify-content:space-between;gap:10px;
+  }
+  .mobile-bar .m-logo{
+    font-family:var(--serif);font-style:italic;font-weight:900;font-size:22px;
+    letter-spacing:-0.03em;
+    background:linear-gradient(180deg,var(--ink) 0%, var(--accent) 110%);
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  }
+  .ham-btn{
+    width:44px;height:44px;border-radius:8px;border:1px solid var(--line);
+    background:var(--bg-3);color:var(--ink);
+    display:flex;align-items:center;justify-content:center;
+    font-size:20px;cursor:pointer;
+    -webkit-tap-highlight-color:rgba(240,255,58,0.3);
+    user-select:none;-webkit-user-select:none;
+  }
+  .ham-btn:active{background:var(--accent);color:#000}
+  .ham-icon{display:block;line-height:1;pointer-events:none}
+  /* ☰ → ✕ when open */
+  #sb-toggle:checked ~ .mobile-bar .ham-icon::before{content:'✕'}
+  #sb-toggle:checked ~ .mobile-bar .ham-icon{font-size:0}
+  #sb-toggle:checked ~ .mobile-bar .ham-icon::before{font-size:20px}
+
+  @media (max-width:980px){
+    .mobile-bar{display:flex}
+  }
+
+  /* ======= SIDEBAR ======= */
+  .sidebar{
+    border-right:1px solid var(--line);
+    padding:28px 22px;
+    background:var(--bg-2);
+    position:sticky;top:0;height:100vh;overflow-y:auto;
+  }
+  @media (max-width:980px){
+    .sidebar{
+      position:fixed;top:0;left:0;width:280px;height:100vh;
+      z-index:200;  /* バックドロップより前面に */
+      transform:translateX(-100%);transition:transform .25s cubic-bezier(.2,.8,.2,1);
+      box-shadow:0 0 30px rgba(0,0,0,0.6);
+      overflow-y:auto;
+      -webkit-overflow-scrolling:touch;
+      background:var(--bg-2);
+      /* 自分にbackdrop-filterは絶対かけない */
+      backdrop-filter:none;-webkit-backdrop-filter:none;
+    }
+    /* checkbox連動: チェック時にサイドバーを開く */
+    #sb-toggle:checked ~ .shell .sidebar{transform:translateX(0)}
+
+    .sidebar-backdrop{
+      display:block;position:fixed;inset:0;
+      background:rgba(0,0,0,0.65);
+      z-index:150; /* sidebarより後ろ */
+      opacity:0;pointer-events:none;transition:opacity .25s;
+      cursor:pointer;
+      /* backdrop-filterは負荷が重い+iOSでバグるので削除 */
+    }
+    #sb-toggle:checked ~ .sidebar-backdrop{
+      opacity:1;pointer-events:auto;
+    }
+  }
+  @media (min-width:981px){
+    .sidebar-backdrop{display:none}
+  }
+  .brand{display:flex;align-items:baseline;gap:10px;margin-bottom:36px}
+  .brand .logo{
+    font-family:var(--serif);font-style:italic;font-weight:900;font-size:34px;
+    letter-spacing:-0.03em;line-height:0.9;
+    background:linear-gradient(180deg,var(--ink) 0%, var(--accent) 110%);
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  }
+  .brand .x{font-family:var(--mono);font-size:11px;color:var(--ink-faint);letter-spacing:0.2em;margin-top:6px}
+  .nav-section{margin-bottom:28px}
+  .nav-label{
+    font-family:var(--mono);font-size:10px;letter-spacing:0.25em;
+    color:var(--ink-faint);text-transform:uppercase;margin-bottom:10px;
+    display:flex;align-items:center;gap:8px;
+  }
+  .nav-label::before{content:'';width:14px;height:1px;background:var(--ink-faint)}
+  .nav-item{
+    display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:6px;
+    font-size:14px;color:var(--ink-dim);transition:all .15s;
+    cursor:pointer;width:100%;text-align:left;
+    margin-bottom:2px;min-height:44px;
+    position:relative;z-index:1; /* タッチ確実に拾う */
+    background:transparent; /* タップ領域確保 */
+  }
+  .nav-item:hover{background:var(--bg-3);color:var(--ink)}
+  .nav-item:active{background:var(--bg-3);transform:scale(0.98)}
+  .nav-item.active{background:var(--bg-3);color:var(--accent);box-shadow:inset 2px 0 0 var(--accent)}
+  .nav-item .dot{width:6px;height:6px;border-radius:50%;background:var(--ink-faint);flex-shrink:0;pointer-events:none}
+  .nav-item.active .dot{background:var(--accent);box-shadow:0 0 8px var(--accent)}
+  /* button内の全テキストもクリック透過 */
+  .nav-item *{pointer-events:none}
+
+  .stat-card{
+    border:1px solid var(--line);border-radius:8px;padding:14px;margin-top:10px;
+    background:linear-gradient(180deg, var(--bg-3), transparent);
+  }
+  .stat-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;font-size:11px}
+  .stat-row .k{color:var(--ink-faint);font-family:var(--mono);letter-spacing:0.05em}
+  .stat-row .v{color:var(--ink);font-family:var(--mono);font-weight:700}
+  .stat-row .v.accent{color:var(--accent)}
+
+  /* ======= MAIN ======= */
+  .main{padding:32px 40px 80px;max-width:1400px}
+  @media (max-width:720px){
+    .main{padding:18px 16px 60px}
+    .hero{margin-bottom:24px;padding-bottom:18px}
+  }
+
+  .hero{
+    display:flex;justify-content:space-between;align-items:flex-end;
+    padding-bottom:24px;border-bottom:1px solid var(--line);margin-bottom:36px;
+    gap:30px;flex-wrap:wrap;
+  }
+  .hero h1{
+    font-family:var(--serif);font-weight:300;font-size:clamp(32px,5vw,64px);
+    line-height:0.95;letter-spacing:-0.03em;
+  }
+  @media (max-width:480px){
+    .hero h1{font-size:28px}
+    .hero-meta{font-size:9px}
+  }
+  .hero h1 em{font-style:italic;font-weight:600;color:var(--accent)}
+  .hero h1 .slash{color:var(--ink-faint);font-weight:300;margin:0 8px}
+  .hero-meta{font-family:var(--mono);font-size:11px;color:var(--ink-faint);letter-spacing:0.15em;text-transform:uppercase;text-align:right}
+  .hero-meta .live{color:var(--ok);display:inline-flex;align-items:center;gap:6px}
+  .hero-meta .live::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--ok);animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}
+
+  .panel{margin-bottom:32px}
+  .panel-head{
+    display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;
+    padding-bottom:10px;border-bottom:1px dashed var(--line);
+  }
+  .panel-head h2{
+    font-family:var(--mono);font-size:11px;letter-spacing:0.3em;text-transform:uppercase;
+    color:var(--ink);font-weight:500;
+  }
+  .panel-head h2 .num{color:var(--accent);margin-right:8px}
+  .panel-head .meta{font-family:var(--mono);font-size:10px;color:var(--ink-faint);letter-spacing:0.15em}
+
+  /* ======= SETTINGS ======= */
+  .settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+  .field{display:flex;flex-direction:column;gap:6px}
+  .field label{
+    font-family:var(--mono);font-size:10px;letter-spacing:0.2em;color:var(--ink-faint);text-transform:uppercase;
+  }
+  .field input, .field textarea, .field select{
+    background:var(--bg-2);border:1px solid var(--line);border-radius:6px;
+    padding:11px 14px;font-size:13px;transition:border-color .15s;
+  }
+  .field input:focus, .field textarea:focus, .field select:focus{border-color:var(--accent)}
+  .field textarea{min-height:90px;font-family:var(--jp);line-height:1.6}
+  .field-hint{font-family:var(--mono);font-size:10px;color:var(--ink-faint);margin-top:2px}
+  .field-hint a{color:var(--accent-3);text-decoration:none;border-bottom:1px dotted var(--accent-3)}
+
+  /* ======= COMPOSE ======= */
+  .compose{
+    display:grid;grid-template-columns:1.1fr 1fr;gap:24px;
+  }
+  @media (max-width:980px){.compose{grid-template-columns:1fr}}
+
+  .compose-input{
+    border:1px solid var(--line);border-radius:10px;padding:22px;background:var(--bg-2);
+    position:relative;overflow:hidden;
+  }
+  .compose-input::before{
+    content:'';position:absolute;top:0;left:0;right:0;height:2px;
+    background:linear-gradient(90deg,var(--accent),var(--accent-2),var(--accent-3));
+    opacity:0.6;
+  }
+  .compose-input h3{
+    font-family:var(--serif);font-style:italic;font-weight:600;font-size:22px;
+    margin-bottom:4px;letter-spacing:-0.01em;
+  }
+  .compose-input .sub{font-family:var(--mono);font-size:10px;color:var(--ink-faint);letter-spacing:0.15em;text-transform:uppercase;margin-bottom:18px}
+
+  .tweet-input{
+    width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;
+    padding:14px;min-height:140px;font-size:14px;line-height:1.7;
+    transition:border-color .15s;
+  }
+  .tweet-input:focus{border-color:var(--accent)}
+
+  .image-zone{
+    margin-top:14px;border:1.5px dashed var(--line);border-radius:8px;
+    padding:18px;text-align:center;transition:all .15s;cursor:pointer;
+    position:relative;
+  }
+  .image-zone:hover{border-color:var(--accent);background:rgba(240,255,58,0.03)}
+  .image-zone.dragover{border-color:var(--accent);background:rgba(240,255,58,0.06)}
+  .image-zone .ico{font-size:24px;color:var(--ink-faint);margin-bottom:6px}
+  .image-zone .lbl{font-size:12px;color:var(--ink-dim)}
+  .image-zone .lbl b{color:var(--ink)}
+  .image-zone input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer}
+  .image-preview{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .image-preview .thumb{
+    position:relative;width:64px;height:64px;border-radius:6px;overflow:hidden;
+    border:1px solid var(--line);
+  }
+  .image-preview .thumb img{width:100%;height:100%;object-fit:cover}
+  .image-preview .thumb .rm{
+    position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;
+    background:rgba(0,0,0,0.7);color:var(--ink);font-size:10px;display:flex;
+    align-items:center;justify-content:center;border:none;cursor:pointer;
+  }
+
+  /* ======= MODE TOGGLE ======= */
+  .mode-toggle{
+    display:flex;gap:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;
+    padding:3px;margin-bottom:14px;
+  }
+  .mode-btn{
+    flex:1;display:flex;align-items:center;justify-content:center;gap:8px;
+    padding:10px 14px;border-radius:6px;font-size:12px;
+    color:var(--ink-dim);transition:all .15s;font-weight:500;
+  }
+  .mode-btn:hover{color:var(--ink)}
+  .mode-btn.active{background:var(--bg-3);color:var(--accent);box-shadow:inset 0 0 0 1px rgba(240,255,58,0.3)}
+  .mode-btn .m-ic{font-size:14px;color:var(--accent)}
+  .mode-pane{display:none}
+  .mode-pane.active{display:block;animation:fadeUp .25s ease}
+
+  /* ======= THREAD MODE ======= */
+  .thread-info{
+    background:linear-gradient(135deg,rgba(122,211,255,0.08),transparent);
+    border:1px solid rgba(122,211,255,0.2);border-radius:6px;
+    padding:10px 12px;font-size:12px;line-height:1.6;color:var(--ink-dim);margin-bottom:14px;
+  }
+  .thread-info b{color:var(--accent-3)}
+
+  .my-handle-row, .target-row{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+  .my-handle-label{
+    font-family:var(--mono);font-size:10px;letter-spacing:0.2em;color:var(--ink-faint);text-transform:uppercase;
+  }
+  .my-handle-input, .reply-target-select{
+    background:var(--bg);border:1px solid var(--line);border-radius:6px;
+    padding:10px 12px;font-size:13px;width:100%;
+  }
+  .my-handle-input:focus, .reply-target-select:focus{border-color:var(--accent);outline:none}
+
+  .thread-list{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+  .thread-item{
+    border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--bg);
+    transition:all .15s;
+  }
+  .thread-item.is-me{
+    border-color:rgba(240,255,58,0.4);
+    background:linear-gradient(135deg, rgba(240,255,58,0.04), transparent);
+  }
+  .thread-item.is-target{
+    box-shadow:0 0 0 2px var(--accent-3);
+    border-color:var(--accent-3);
+  }
+  .thread-item-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  .thread-item-num{
+    font-family:var(--mono);font-size:9px;color:var(--ink-faint);letter-spacing:0.15em;
+    background:var(--bg-3);padding:2px 6px;border-radius:3px;min-width:24px;text-align:center;
+  }
+  .thread-item-author{
+    background:var(--bg-3);border:1px solid var(--line);border-radius:5px;
+    padding:5px 8px;font-size:12px;color:var(--ink);flex:1;min-width:0;
+  }
+  .thread-item-author:focus{border-color:var(--accent);outline:none}
+  .thread-item.is-me .thread-item-author{
+    border-color:rgba(240,255,58,0.5);background:rgba(240,255,58,0.06);
+  }
+  .thread-item-flag{
+    font-family:var(--mono);font-size:9px;letter-spacing:0.15em;
+    padding:3px 7px;border-radius:99px;cursor:pointer;
+    border:1px solid var(--line);background:var(--bg-3);color:var(--ink-dim);
+    transition:all .15s;white-space:nowrap;
+  }
+  .thread-item-flag:hover{border-color:var(--ink-dim);color:var(--ink)}
+  .thread-item-flag.on{
+    background:var(--accent);color:#000;border-color:var(--accent);font-weight:700;
+  }
+  .thread-item-rm{
+    width:22px;height:22px;border-radius:5px;background:var(--bg-3);
+    border:1px solid var(--line);color:var(--ink-faint);font-size:12px;
+    display:flex;align-items:center;justify-content:center;cursor:pointer;
+  }
+  .thread-item-rm:hover{color:var(--err);border-color:var(--err)}
+  .thread-item-text{
+    width:100%;background:transparent;border:none;outline:none;
+    font-size:13px;line-height:1.6;min-height:42px;resize:vertical;
+    color:var(--ink);padding:4px 2px 0;font-family:var(--jp);
+  }
+  .thread-item-imgs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .thread-item-imgs .ti-thumb{
+    position:relative;width:46px;height:46px;border-radius:4px;overflow:hidden;
+    border:1px solid var(--line);
+  }
+  .thread-item-imgs .ti-thumb img{width:100%;height:100%;object-fit:cover}
+  .thread-item-imgs .ti-thumb .rm{
+    position:absolute;top:1px;right:1px;width:14px;height:14px;border-radius:50%;
+    background:rgba(0,0,0,0.7);color:#fff;font-size:9px;display:flex;
+    align-items:center;justify-content:center;border:none;cursor:pointer;
+  }
+  .thread-item-foot{
+    display:flex;justify-content:space-between;align-items:center;margin-top:6px;
+    font-family:var(--mono);font-size:9px;color:var(--ink-faint);letter-spacing:0.1em;
+  }
+  .thread-item-img-btn{
+    color:var(--ink-faint);font-size:10px;font-family:var(--mono);
+    letter-spacing:0.15em;padding:3px 8px;border-radius:4px;border:1px solid var(--line);
+    background:none;cursor:pointer;text-transform:uppercase;
+  }
+  .thread-item-img-btn:hover{color:var(--accent);border-color:var(--accent)}
+
+  .thread-actions{
+    display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;
+    padding-top:10px;border-top:1px dashed var(--line);
+  }
+
+  /* ======= PASTE THREAD MODAL ======= */
+  .modal-bg{
+    position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:2000;
+    display:none;align-items:center;justify-content:center;padding:20px;
+    backdrop-filter:blur(4px);
+  }
+  .modal-bg.show{display:flex;animation:fadeUp .2s ease}
+  .modal{
+    background:var(--bg-2);border:1px solid var(--line);border-radius:12px;
+    padding:24px;max-width:600px;width:100%;max-height:80vh;overflow-y:auto;
+  }
+  .modal h3{
+    font-family:var(--serif);font-style:italic;font-size:22px;margin-bottom:6px;
+  }
+  .modal .desc{font-size:12px;color:var(--ink-dim);margin-bottom:14px;line-height:1.7}
+  .modal textarea{
+    width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;
+    padding:14px;font-size:13px;line-height:1.7;min-height:300px;
+    font-family:var(--jp);
+  }
+  .modal textarea:focus{border-color:var(--accent);outline:none}
+  .modal-actions{display:flex;gap:10px;margin-top:14px;justify-content:flex-end}
+
+  .compose-options{
+    margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:12px;
+  }
+  @media (max-width:480px){
+    .compose-options{grid-template-columns:1fr}
+  }
+
+  /* ======= 方向性入力ブロック ======= */
+  .direction-block{
+    margin-top:18px;padding:14px;border-radius:10px;
+    background:linear-gradient(135deg, rgba(240,255,58,0.06), rgba(255,91,58,0.04));
+    border:1px solid rgba(240,255,58,0.2);
+  }
+  .direction-head{
+    display:flex;align-items:center;justify-content:space-between;
+    gap:10px;margin-bottom:8px;flex-wrap:wrap;
+  }
+  .direction-label{
+    font-family:var(--mono);font-size:11px;letter-spacing:0.2em;
+    color:var(--accent);text-transform:uppercase;font-weight:700;
+  }
+  .direction-hint{font-size:11px;color:var(--ink-faint);font-family:var(--jp)}
+  .direction-input{
+    width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;
+    padding:11px 13px;font-size:14px;line-height:1.6;
+    min-height:48px;color:var(--ink);font-family:var(--jp);
+    transition:border-color .15s;
+  }
+  .direction-input:focus{border-color:var(--accent);outline:none}
+  .direction-presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .dpreset{
+    font-family:var(--jp);font-size:11px;
+    padding:6px 11px;border-radius:99px;
+    border:1px solid var(--line);background:var(--bg-3);color:var(--ink-dim);
+    transition:all .15s;cursor:pointer;
+    -webkit-tap-highlight-color:rgba(240,255,58,0.2);
+  }
+  .dpreset:hover{border-color:var(--accent);color:var(--accent)}
+  .dpreset:active{transform:scale(0.95)}
+  .dpreset.active{background:var(--accent);color:#000;border-color:var(--accent)}
+  .opt{
+    background:var(--bg);border:1px solid var(--line);border-radius:6px;
+    padding:10px 12px;font-size:12px;
+  }
+  .opt label{display:block;font-family:var(--mono);font-size:9px;color:var(--ink-faint);letter-spacing:0.2em;margin-bottom:4px;text-transform:uppercase}
+  .opt select, .opt input{
+    width:100%;background:transparent;border:none;padding:6px 0 4px;
+    font-size:14px;color:var(--ink);min-height:28px;
+  }
+  /* iOS Safari select arrow */
+  .opt select{
+    -webkit-appearance:none;appearance:none;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='%239a958c'%3E%3Cpath d='M6 8L0 0h12z'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:right 0 center;background-size:10px 6px;
+    padding-right:18px;
+  }
+
+  .generate-btn{
+    margin-top:20px;width:100%;background:var(--accent);color:#000;
+    padding:16px;border-radius:8px;font-weight:700;font-size:14px;
+    letter-spacing:0.05em;text-transform:uppercase;font-family:var(--mono);
+    transition:all .15s;display:flex;align-items:center;justify-content:center;gap:10px;
+    min-height:54px; /* タップしやすく */
+  }
+  .generate-btn:hover:not(:disabled){background:var(--ink);transform:translateY(-1px)}
+  .generate-btn:active:not(:disabled){background:var(--ink);transform:translateY(0)}
+  .generate-btn:disabled{opacity:0.5;cursor:not-allowed}
+  .generate-btn.loading{background:var(--bg-3);color:var(--ink-dim)}
+
+  /* ======= RESULTS ======= */
+  .compose-output{display:flex;flex-direction:column;gap:20px}
+  .analysis-card{
+    border:1px solid var(--line);border-radius:10px;padding:18px;background:var(--bg-2);
+  }
+  .analysis-card h4{
+    font-family:var(--mono);font-size:10px;letter-spacing:0.25em;color:var(--ink-faint);
+    text-transform:uppercase;margin-bottom:12px;
+  }
+  .tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+  .tag{
+    font-family:var(--mono);font-size:10px;padding:4px 9px;border-radius:99px;
+    background:var(--bg-3);border:1px solid var(--line);color:var(--ink-dim);
+    letter-spacing:0.05em;
+  }
+  .tag.primary{background:var(--accent);color:#000;border-color:var(--accent)}
+  .tag.warn{background:rgba(255,184,77,0.15);color:var(--warn);border-color:rgba(255,184,77,0.3)}
+  .analysis-summary{font-size:13px;color:var(--ink-dim);line-height:1.7}
+  .analysis-summary b{color:var(--ink)}
+
+  .gen-section h4{
+    font-family:var(--mono);font-size:10px;letter-spacing:0.25em;color:var(--ink-faint);
+    text-transform:uppercase;margin-bottom:10px;display:flex;align-items:center;gap:8px;
+  }
+  .gen-section h4 .pill{
+    background:var(--accent);color:#000;padding:2px 7px;border-radius:99px;font-size:9px;letter-spacing:0.1em;
+  }
+  .gen-section h4 .pill.alt{background:var(--accent-2);color:#fff}
+
+  .post-card{
+    border:1px solid var(--line);border-radius:10px;padding:16px;
+    background:var(--bg-2);margin-bottom:10px;transition:all .15s;
+    position:relative;
+  }
+  .post-card:hover{border-color:var(--ink-faint)}
+  .post-card.selected{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+  .post-card-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+  .post-card-head .label{
+    font-family:var(--mono);font-size:10px;letter-spacing:0.2em;color:var(--ink-faint);text-transform:uppercase;
+    display:flex;align-items:center;gap:8px;
+  }
+  .post-card-head .label .num{
+    background:var(--bg);border:1px solid var(--line);padding:2px 7px;border-radius:4px;color:var(--ink);
+  }
+  .post-card-head .strategy{
+    font-family:var(--serif);font-style:italic;font-size:12px;color:var(--accent-3);
+  }
+  .post-card-text{
+    background:var(--bg);border:1px solid var(--line);border-radius:6px;
+    padding:12px;min-height:70px;font-size:14px;line-height:1.7;
+    white-space:pre-wrap;word-wrap:break-word;
+    cursor:text;
+  }
+  .post-card-text[contenteditable=true]:focus{border-color:var(--accent);outline:none}
+  .post-card-foot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px;flex-wrap:wrap}
+  .char-count{font-family:var(--mono);font-size:10px;color:var(--ink-faint)}
+  .char-count.warn{color:var(--warn)}
+  .char-count.err{color:var(--err)}
+  .post-actions{display:flex;gap:6px;flex-wrap:wrap}
+  .btn-mini{
+    font-family:var(--mono);font-size:11px;letter-spacing:0.1em;text-transform:uppercase;
+    padding:9px 13px;border-radius:5px;border:1px solid var(--line);
+    background:var(--bg);color:var(--ink-dim);transition:all .15s;
+    min-height:36px; /* タップターゲット最小サイズ */
+  }
+  .btn-mini:hover{border-color:var(--ink-dim);color:var(--ink)}
+  .btn-mini:active{background:var(--bg-3);transform:scale(0.97)}
+  .btn-mini.primary{background:var(--accent);color:#000;border-color:var(--accent)}
+  .btn-mini.primary:hover{background:var(--ink);border-color:var(--ink)}
+  .btn-mini.x{background:#000;color:#fff;border-color:#444}
+
+  .empty{
+    border:1px dashed var(--line);border-radius:10px;padding:50px 20px;text-align:center;
+    color:var(--ink-faint);font-family:var(--serif);font-style:italic;font-size:18px;
+  }
+  .empty .ico{font-size:36px;margin-bottom:10px;opacity:0.5}
+
+  /* ======= HISTORY ======= */
+  .history-list{display:flex;flex-direction:column;gap:10px}
+  .history-item{
+    border:1px solid var(--line);border-radius:8px;padding:14px;background:var(--bg-2);
+    display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:start;
+  }
+  .history-item .num{
+    font-family:var(--mono);font-size:10px;color:var(--ink-faint);letter-spacing:0.1em;
+    background:var(--bg);padding:4px 8px;border-radius:4px;border:1px solid var(--line);
+  }
+  .history-item .body{font-size:13px}
+  .history-item .body .src{color:var(--ink-dim);font-size:12px;margin-bottom:4px;line-height:1.5;
+    overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .history-item .body .out{color:var(--ink);line-height:1.5}
+  .history-item .body .out .lbl{
+    font-family:var(--mono);font-size:9px;letter-spacing:0.2em;text-transform:uppercase;
+    color:var(--accent);margin-right:6px;
+  }
+  .history-item .meta{
+    font-family:var(--mono);font-size:10px;color:var(--ink-faint);text-align:right;letter-spacing:0.05em;
+  }
+
+  /* ======= LIBRARY ======= */
+  .library-bar{
+    display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;
+    padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg-2);
+  }
+  .lib-search{
+    flex:1;min-width:200px;background:var(--bg);border:1px solid var(--line);border-radius:6px;
+    padding:10px 12px;font-size:13px;
+  }
+  .lib-filter{
+    background:var(--bg);border:1px solid var(--line);border-radius:6px;
+    padding:10px 12px;font-size:13px;cursor:pointer;
+  }
+
+  /* ======= TOAST ======= */
+  .toast{
+    position:fixed;bottom:24px;right:24px;background:var(--bg-3);
+    border:1px solid var(--line);border-left:3px solid var(--accent);
+    padding:12px 18px;border-radius:6px;font-size:13px;
+    transform:translateX(120%);transition:transform .3s cubic-bezier(.2,.8,.2,1);
+    z-index:1000;max-width:340px;
+  }
+  .toast.show{transform:translateX(0)}
+  .toast.err{border-left-color:var(--err)}
+  .toast.ok{border-left-color:var(--ok)}
+
+  /* ======= PROGRESS CARD (during generation) ======= */
+  .progress-card{
+    border:1px solid var(--line);border-radius:10px;padding:18px;background:var(--bg-2);
+    border-left:3px solid var(--accent-3);
+  }
+  .progress-card h4{
+    font-family:var(--mono);font-size:10px;letter-spacing:0.25em;color:var(--accent-3);
+    text-transform:uppercase;margin-bottom:14px;display:flex;align-items:center;gap:8px;
+  }
+  .progress-card h4::before{
+    content:'';width:8px;height:8px;border-radius:50%;background:var(--accent-3);
+    animation:pulse 1.4s ease-in-out infinite;
+  }
+  .progress-log{
+    font-family:var(--mono);font-size:12px;line-height:1.7;
+    background:var(--bg);border:1px solid var(--line);border-radius:6px;
+    padding:12px 14px;max-height:280px;overflow-y:auto;
+  }
+  .prog-line{color:var(--ink-dim);padding:3px 0;border-bottom:1px dotted var(--line-2);animation:fadeUp .25s ease}
+  .prog-line:last-child{border-bottom:none}
+  .prog-line.warn{color:var(--warn)}
+  .prog-line.err{color:var(--err)}
+  .prog-line.ok{color:var(--ok)}
+  .prog-line b{color:var(--ink);font-weight:700}
+  .prog-line .dim{color:var(--ink-faint)}
+
+  /* ======= JA TRANSLATION BLOCK in result cards ======= */
+  details.ja-trans{
+    margin-top:8px;background:rgba(122,211,255,0.05);
+    border:1px solid rgba(122,211,255,0.15);border-radius:6px;
+  }
+  details.ja-trans summary{
+    padding:8px 12px;cursor:pointer;font-family:var(--mono);font-size:10px;
+    letter-spacing:0.15em;text-transform:uppercase;color:var(--accent-3);
+    display:flex;justify-content:space-between;align-items:center;
+  }
+  details.ja-trans summary::-webkit-details-marker{display:none}
+  details.ja-trans summary::after{content:'▾';color:var(--accent-3);font-size:11px;transition:transform .2s}
+  details.ja-trans[open] summary::after{transform:rotate(180deg)}
+  .ja-trans-text{
+    padding:0 12px 12px;font-size:13px;line-height:1.7;color:var(--ink);
+    border-top:1px dashed rgba(122,211,255,0.15);padding-top:10px;
+  }
+
+  /* source translation card (top, when source is non-Japanese) */
+  .src-trans{
+    margin-top:14px;padding:12px 14px;
+    background:linear-gradient(135deg,rgba(122,211,255,0.08),rgba(122,211,255,0.02));
+    border:1px solid rgba(122,211,255,0.2);border-radius:8px;
+  }
+  .src-trans-label{
+    font-family:var(--mono);font-size:10px;letter-spacing:0.2em;color:var(--accent-3);
+    text-transform:uppercase;margin-bottom:6px;
+  }
+  .src-trans-text{font-size:13px;line-height:1.7;color:var(--ink)}
+
+  .tag.lang-tag{background:rgba(122,211,255,0.12);color:var(--accent-3);border-color:rgba(122,211,255,0.3)}
+  .tag.lang-tag.alt{background:rgba(255,91,58,0.12);color:var(--accent-2);border-color:rgba(255,91,58,0.3)}
+
+  /* learning meta indicator inside analysis card */
+  .learning-meta{
+    display:flex;align-items:center;gap:10px;margin-top:14px;padding:10px 12px;
+    background:linear-gradient(90deg,rgba(240,255,58,0.06),transparent);
+    border:1px solid rgba(240,255,58,0.18);border-radius:6px;font-size:11px;
+    font-family:var(--mono);letter-spacing:0.02em;
+  }
+  .learning-meta .lm-ico{
+    width:20px;height:20px;border-radius:50%;background:rgba(240,255,58,0.15);
+    display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:11px;
+  }
+  .learning-meta .lm-txt{color:var(--ink-dim);line-height:1.5}
+  .learning-meta .lm-txt b{color:var(--accent)}
+
+  /* ======= SECTIONS ======= */
+  .section{display:none}
+  .section.active{display:block;animation:fadeUp .4s ease}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+  /* ======= LOADER ======= */
+  .spin{
+    width:14px;height:14px;border:2px solid rgba(0,0,0,0.2);border-top-color:#000;
+    border-radius:50%;animation:spin .7s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* learning indicator */
+  .learn-bar{
+    display:flex;align-items:center;gap:10px;padding:10px 14px;
+    background:linear-gradient(90deg,rgba(122,211,255,0.08),transparent);
+    border:1px solid rgba(122,211,255,0.2);border-radius:8px;margin-bottom:16px;font-size:12px;
+  }
+  .learn-bar .ico{
+    width:24px;height:24px;border-radius:50%;background:rgba(122,211,255,0.15);
+    display:flex;align-items:center;justify-content:center;color:var(--accent-3);font-family:var(--mono);
+  }
+  .learn-bar .txt{color:var(--ink-dim)}
+  .learn-bar .txt b{color:var(--accent-3)}
+
+  details{border:1px solid var(--line);border-radius:8px;margin-bottom:8px;background:var(--bg-2)}
+  details summary{padding:14px 18px;cursor:pointer;font-family:var(--mono);font-size:11px;letter-spacing:0.15em;text-transform:uppercase;color:var(--ink-dim);display:flex;justify-content:space-between;align-items:center}
+  details summary::-webkit-details-marker{display:none}
+  details summary::after{content:'+';color:var(--accent);font-size:18px}
+  details[open] summary::after{content:'−'}
+  details .body{padding:0 18px 18px;border-top:1px solid var(--line)}
+
+  pre.gas-code{
+    background:var(--bg);border:1px solid var(--line);border-radius:6px;
+    padding:14px;font-family:var(--mono);font-size:11px;line-height:1.6;
+    color:var(--ink-dim);overflow-x:auto;max-height:340px;overflow-y:auto;
+    white-space:pre;
+  }
+  pre.gas-code .kw{color:var(--accent-3)}
+  pre.gas-code .str{color:var(--ok)}
+  pre.gas-code .com{color:var(--ink-faint);font-style:italic}
+
+  .copy-code-btn{
+    margin-top:8px;font-family:var(--mono);font-size:10px;letter-spacing:0.15em;text-transform:uppercase;
+    padding:8px 14px;border-radius:5px;border:1px solid var(--accent);background:var(--accent);color:#000;
+  }
+  .copy-code-btn:hover{background:var(--ink);border-color:var(--ink)}
+
+  ol.step-list{padding-left:20px;font-size:13px;line-height:1.9;color:var(--ink-dim)}
+  ol.step-list li{margin-bottom:6px}
+  ol.step-list b{color:var(--ink)}
+  code.inline{
+    font-family:var(--mono);font-size:11px;background:var(--bg);
+    padding:2px 6px;border-radius:3px;color:var(--accent);border:1px solid var(--line);
+  }
+</style>
+</head>
+<body>
+
+<!-- ======= MOBILE SIDEBAR TOGGLE (CSS-only, no JS needed) ======= -->
+<input type="checkbox" id="sb-toggle" class="sb-toggle">
+
+<!-- ======= MOBILE TOP BAR ======= -->
+<div class="mobile-bar">
+  <label for="sb-toggle" class="ham-btn" aria-label="メニュー">
+    <span class="ham-icon">☰</span>
+  </label>
+  <div class="m-logo">replyforge</div>
+  <div style="width:42px"></div>
+</div>
+
+<label for="sb-toggle" class="sidebar-backdrop" id="sidebar-backdrop"></label>
+
+<!-- ======= MOBILE BOTTOM TABS (タブ切替・最も確実) ======= -->
+<nav class="bottom-tabs" id="bottom-tabs">
+  <a href="#section-compose" class="btab" data-tab="compose">
+    <span class="btab-ic">✎</span><span class="btab-lbl">作成</span>
+  </a>
+  <a href="#section-history" class="btab" data-tab="history">
+    <span class="btab-ic">⌗</span><span class="btab-lbl">履歴</span>
+  </a>
+  <a href="#section-library" class="btab" data-tab="library">
+    <span class="btab-ic">▣</span><span class="btab-lbl">学習</span>
+  </a>
+  <a href="#section-settings" class="btab" data-tab="settings">
+    <span class="btab-ic">⚙</span><span class="btab-lbl">設定</span>
+  </a>
+  <a href="#section-setup" class="btab" data-tab="setup">
+    <span class="btab-ic">?</span><span class="btab-lbl">ヘルプ</span>
+  </a>
+</nav>
+
+<!-- ======= 画面内デバッグログ ======= -->
+<div class="debug-log" id="debug-log">
+  <div class="debug-log-head">
+    <span>📋 LOG</span>
+    <button type="button" id="debug-clear">clear</button>
+    <button type="button" id="debug-close">✕</button>
+  </div>
+  <div class="debug-log-body" id="debug-log-body"></div>
+</div>
+<button type="button" class="debug-toggle" id="debug-toggle" title="ログ">📋</button>
+
+<div class="shell">
+
+  <!-- ======= SIDEBAR ======= -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div>
+        <div class="logo">replyforge</div>
+        <div class="x">// X COMPOSER · v1.0</div>
+      </div>
+    </div>
+
+    <div class="nav-section">
+      <div class="nav-label">Workspace</div>
+      <button type="button" class="nav-item active" data-section="compose"><span class="dot"></span>Compose</button>
+      <button type="button" class="nav-item" data-section="history"><span class="dot"></span>History</button>
+      <button type="button" class="nav-item" data-section="library"><span class="dot"></span>Style Library</button>
+      <button type="button" class="nav-item" data-section="settings"><span class="dot"></span>Settings</button>
+      <button type="button" class="nav-item" data-section="setup"><span class="dot"></span>Setup Guide</button>
+    </div>
+
+    <div class="nav-section">
+      <div class="nav-label">Stats</div>
+      <div class="stat-card">
+        <div class="stat-row"><span class="k">TOTAL POSTS</span><span class="v" id="stat-total">0</span></div>
+        <div class="stat-row"><span class="k">REPLIES</span><span class="v" id="stat-replies">0</span></div>
+        <div class="stat-row"><span class="k">QUOTES</span><span class="v" id="stat-quotes">0</span></div>
+        <div class="stat-row"><span class="k">LEARNED</span><span class="v accent" id="stat-learned">0</span></div>
+      </div>
+    </div>
+
+    <div class="nav-section">
+      <div class="nav-label">Status</div>
+      <div style="font-family:var(--mono);font-size:10px;color:var(--ink-faint);line-height:1.8">
+        <div>API: <span id="status-api" style="color:var(--err)">●NOT SET</span></div>
+        <div>SHEET: <span id="status-sheet" style="color:var(--err)">●NOT SET</span></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ======= MAIN ======= -->
+  <main class="main">
+
+    <header class="hero">
+      <h1><em>Reply</em> <span class="slash">/</span> Quote<br>Composer</h1>
+      <div class="hero-meta">
+        <div class="live">SYSTEM ONLINE</div>
+        <div id="now-time" style="margin-top:4px"></div>
+      </div>
+    </header>
+
+    <!-- ============ COMPOSE SECTION ============ -->
+    <section class="section active" id="section-compose">
+
+      <div class="learn-bar" id="learn-bar" style="display:none">
+        <div class="ico">AI</div>
+        <div class="txt"><b id="learn-count">0</b> 件の過去データから類似ジャンルを抽出し、毎回最適な文体プロファイルを動的構築します</div>
+      </div>
+
+      <div class="panel">
+        <div class="compose">
+          <!-- INPUT SIDE -->
+          <div class="compose-input">
+            <h3>Source Tweet</h3>
+            <div class="sub">// Paste tweet · Drop images</div>
+
+            <!-- MODE TOGGLE -->
+            <div class="mode-toggle">
+              <button class="mode-btn active" data-mode="single">
+                <span class="m-ic">◎</span><span>単発ツイート</span>
+              </button>
+              <button class="mode-btn" data-mode="thread">
+                <span class="m-ic">⇄</span><span>会話スレッド</span>
+              </button>
+            </div>
+
+            <!-- SINGLE MODE -->
+            <div class="mode-pane active" id="mode-single">
+              <textarea class="tweet-input" id="src-text" placeholder="ここに対象ツイートの本文をペースト…"></textarea>
+
+              <div class="image-zone" id="drop-zone">
+                <div class="ico">⊕</div>
+                <div class="lbl"><b>Click or drop images</b> · 最大4枚</div>
+                <input type="file" id="img-input" accept="image/*" multiple>
+              </div>
+              <div class="image-preview" id="preview"></div>
+            </div>
+
+            <!-- THREAD MODE -->
+            <div class="mode-pane" id="mode-thread">
+              <div class="thread-info">
+                会話の流れ全体をAIに渡し、<b>「自分が誰として、誰のどの発言に返したいか」</b>を指定します。
+              </div>
+
+              <div class="my-handle-row">
+                <div class="my-handle-label">あなたの名前/ハンドル</div>
+                <input type="text" id="my-handle" class="my-handle-input" placeholder="例: たまさぶ / @tamasabroccoli">
+              </div>
+
+              <div id="thread-list" class="thread-list">
+                <!-- thread items injected here -->
+              </div>
+
+              <div class="thread-actions">
+                <button class="btn-mini" id="btn-add-thread-item">+ 発言を追加</button>
+                <button class="btn-mini" id="btn-paste-thread">📋 まとめてペースト</button>
+                <button class="btn-mini" id="btn-clear-thread" style="margin-left:auto">Clear</button>
+              </div>
+
+              <div class="target-row">
+                <div class="my-handle-label">返信したい相手 (Reply target)</div>
+                <select id="reply-target" class="reply-target-select">
+                  <option value="last">最後の発言</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="compose-options">
+              <div class="opt">
+                <label>Author Tone</label>
+                <select id="opt-tone">
+                  <option value="auto">Auto (学習データから)</option>
+                  <option value="friendly">フレンドリー</option>
+                  <option value="analytical">分析的</option>
+                  <option value="humor">ユーモア</option>
+                  <option value="empathetic">共感的</option>
+                  <option value="provocative">挑発的</option>
+                  <option value="casual">カジュアル</option>
+                  <option value="professional">プロフェッショナル</option>
+                </select>
+              </div>
+              <div class="opt">
+                <label>Length</label>
+                <select id="opt-length">
+                  <option value="short">短め (〜80字)</option>
+                  <option value="medium" selected>標準 (〜140字)</option>
+                  <option value="long">長め (〜250字)</option>
+                </select>
+              </div>
+              <div class="opt">
+                <label>Variants</label>
+                <select id="opt-variants">
+                  <option value="2">各2案</option>
+                  <option value="3" selected>各3案</option>
+                  <option value="4">各4案</option>
+                </select>
+              </div>
+              <div class="opt">
+                <label>Emoji</label>
+                <select id="opt-emoji">
+                  <option value="none">使わない</option>
+                  <option value="minimal" selected>控えめ</option>
+                  <option value="rich">多め</option>
+                </select>
+              </div>
+              <div class="opt">
+                <label>Language</label>
+                <select id="opt-lang">
+                  <option value="auto" selected>Auto (元と同言語)</option>
+                  <option value="src">元ツイートに合わせる</option>
+                  <option value="ja">常に日本語で生成</option>
+                </select>
+              </div>
+              <div class="opt" id="opt-output-wrap">
+                <label>Output</label>
+                <select id="opt-output">
+                  <option value="both" selected>リプ + 引用ポスト</option>
+                  <option value="reply">リプライのみ</option>
+                  <option value="quote">引用ポストのみ</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- ======= 方向性 (手入力) ======= -->
+            <div class="direction-block">
+              <div class="direction-head">
+                <label class="direction-label">↗ 方向性 (任意)</label>
+                <span class="direction-hint">どんな返信にしたいか自由記述</span>
+              </div>
+              <textarea class="direction-input" id="opt-direction" placeholder="例: ちょっと反論しながら別視点で / この投稿者を励ます感じ / ボケて笑いを取りたい / 同意しつつ追加情報 …"></textarea>
+              <div class="direction-presets" id="direction-presets">
+                <button type="button" class="dpreset" data-dir="同意 + 自分の体験エピソードを添える">共感+体験</button>
+                <button type="button" class="dpreset" data-dir="反対意見をやんわり提示する">やんわり反論</button>
+                <button type="button" class="dpreset" data-dir="ユーモア・ボケで笑いを取る">ボケる</button>
+                <button type="button" class="dpreset" data-dir="鋭くツッコミを入れる">ツッコミ</button>
+                <button type="button" class="dpreset" data-dir="補足情報・追加データを提供">補足</button>
+                <button type="button" class="dpreset" data-dir="質問を投げて会話を広げる">質問</button>
+                <button type="button" class="dpreset" data-dir="励ます・元気づける">励ます</button>
+                <button type="button" class="dpreset" data-dir="冷静に分析・要約する">分析</button>
+              </div>
+            </div>
+
+            <button class="generate-btn" id="btn-generate">
+              <span id="gen-label">▶ Analyze & Generate</span>
+            </button>
+          </div>
+
+          <!-- OUTPUT SIDE -->
+          <div class="compose-output" id="output-area">
+            <div class="empty">
+              <div class="ico">⌗</div>
+              <div>Awaiting source tweet…</div>
+              <div style="font-family:var(--mono);font-size:10px;color:var(--ink-faint);margin-top:10px;letter-spacing:0.15em">PASTE / GENERATE / RECORD</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ HISTORY ============ -->
+    <section class="section" id="section-history">
+      <div class="panel">
+        <div class="panel-head">
+          <h2><span class="num">02</span>POST HISTORY</h2>
+          <div class="meta" id="history-meta">— records</div>
+        </div>
+        <div class="library-bar">
+          <input type="text" class="lib-search" id="hist-search" placeholder="検索: ジャンル、本文、ツイート内容…">
+          <select class="lib-filter" id="hist-filter">
+            <option value="all">All Types</option>
+            <option value="reply">Replies</option>
+            <option value="quote">Quotes</option>
+          </select>
+          <button class="btn-mini" id="hist-refresh">↻ Refresh</button>
+          <button class="btn-mini" id="hist-export">↓ Export CSV</button>
+        </div>
+        <div class="history-list" id="history-list">
+          <div class="empty">No records yet</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ LIBRARY (style profile) ============ -->
+    <section class="section" id="section-library">
+      <div class="panel">
+        <div class="panel-head">
+          <h2><span class="num">03</span>STYLE LIBRARY</h2>
+          <div class="meta">// LEARNED PATTERNS</div>
+        </div>
+        <div id="library-content">
+          <div class="empty">記録が増えると、ここに学習されたあなたの文体プロファイルが表示されます</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ SETTINGS ============ -->
+    <section class="section" id="section-settings">
+      <div class="panel">
+        <div class="panel-head">
+          <h2><span class="num">04</span>CONFIGURATION</h2>
+          <div class="meta">// LOCAL STORAGE</div>
+        </div>
+
+        <div class="settings-grid">
+          <div class="field">
+            <label>Gemini API Key</label>
+            <input type="password" id="cfg-api-key" placeholder="AIzaSy…">
+            <div class="field-hint">→ <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a> で発行</div>
+          </div>
+          <div class="field">
+            <label>Gemini Model (Primary)</label>
+            <select id="cfg-model">
+              <option value="gemini-2.5-flash">gemini-2.5-flash (推奨/バランス型)</option>
+              <option value="gemini-2.5-pro">gemini-2.5-pro (最高品質/重い)</option>
+              <option value="gemini-2.0-flash">gemini-2.0-flash (軽量)</option>
+              <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (超軽量)</option>
+            </select>
+            <div class="field-hint">503混雑時は自動で他モデルに切替＆リトライします</div>
+          </div>
+          <div class="field">
+            <label>GAS Web App URL (Sheet連携)</label>
+            <input type="url" id="cfg-gas-url" placeholder="https://script.google.com/macros/s/…/exec">
+            <div class="field-hint" id="gas-url-hint">Setup Guide参照</div>
+          </div>
+          <div class="field">
+            <label>GAS Secret Token</label>
+            <input type="password" id="cfg-gas-token" placeholder="任意の文字列(GASと一致させる)">
+            <div class="field-hint">不正アクセス防止用</div>
+          </div>
+        </div>
+
+        <div style="margin-top:18px">
+          <div class="field">
+            <label>Custom System Instructions (任意)</label>
+            <textarea id="cfg-custom-prompt" placeholder="例: 自分の専門領域、避けたい表現、口癖、絵文字の好み… 自由記述でAIに伝える"></textarea>
+          </div>
+        </div>
+
+        <div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap">
+          <button class="generate-btn" style="width:auto;padding:12px 24px" id="btn-save-cfg">Save Configuration</button>
+          <button class="btn-mini" id="btn-test-api">Test Gemini API</button>
+          <button class="btn-mini" id="btn-test-sheet">Test Sheet</button>
+          <button class="btn-mini" id="btn-clear-profile-cache">Reset Profile Cache</button>
+          <button class="btn-mini" id="btn-clear-local" style="margin-left:auto">Clear Local Data</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ SETUP GUIDE ============ -->
+    <section class="section" id="section-setup">
+      <div class="panel">
+        <div class="panel-head">
+          <h2><span class="num">05</span>SETUP GUIDE</h2>
+          <div class="meta">// 5 STEPS</div>
+        </div>
+
+        <details open>
+          <summary>STEP 1 — Gemini API Keyの取得</summary>
+          <div class="body">
+            <ol class="step-list">
+              <li><a href="https://aistudio.google.com/apikey" target="_blank" style="color:var(--accent-3)">https://aistudio.google.com/apikey</a> へアクセス</li>
+              <li><b>「Create API key」</b>をクリック</li>
+              <li>発行されたキー (<code class="inline">AIzaSy…</code>) をコピー</li>
+              <li>Settingsタブの <b>Gemini API Key</b> に貼り付けて保存</li>
+            </ol>
+          </div>
+        </details>
+
+        <details>
+          <summary>STEP 2 — Google Spreadsheetの準備</summary>
+          <div class="body">
+            <ol class="step-list">
+              <li><a href="https://sheets.new" target="_blank" style="color:var(--accent-3)">sheets.new</a> で新しいスプレッドシートを作成</li>
+              <li>名前を任意に設定 (例: <code class="inline">X Reply Forge DB</code>)</li>
+              <li>シートはそのままでOK (GASが自動でヘッダーを書き込みます)</li>
+            </ol>
+          </div>
+        </details>
+
+        <details>
+          <summary>STEP 3 — Google Apps Script (GAS) のデプロイ</summary>
+          <div class="body">
+            <p style="font-size:12px;color:var(--accent);margin-bottom:10px;font-family:var(--mono);letter-spacing:0.05em">
+              📱 これはGAS版です — スマホ(iPhone Safari)でも動きます
+            </p>
+            <ol class="step-list">
+              <li>作成したスプレッドシートのメニューから <b>拡張機能 → Apps Script</b> を開く</li>
+              <li><b>① Code.gs</b>: 表示されたエディタの内容をすべて削除し、下の <code class="inline">Code.gs</code> コードを貼り付け</li>
+              <li>3行目の <code class="inline">SECRET_TOKEN</code> を任意の文字列に変更 (例: <code class="inline">my-secret-2026-xyz</code>) しメモ</li>
+              <li><b>② Index.html</b>: 左サイドバーの「ファイル」横の <code class="inline">+</code> ボタン → <b>「HTML」</b> をクリック</li>
+              <li>ファイル名を <b><code class="inline">Index</code></b> にする (大文字小文字を完全一致させる、拡張子.htmlは自動付与)</li>
+              <li>このアプリ全体のHTMLソース (このファイル全体)を貼り付け<br>
+              <span style="font-size:11px;color:var(--ink-faint)">→ ブラウザの「ページのソースを表示」or 配布された <code class="inline">Index.html</code> をコピー</span></li>
+              <li>保存 (Ctrl+S または Cmd+S)</li>
+              <li>右上の<b>「デプロイ」→「新しいデプロイ」</b>をクリック</li>
+              <li>歯車アイコン → <b>「ウェブアプリ」</b>を選択</li>
+              <li>設定: 実行=<b>自分</b>、アクセスできるユーザー=<b>全員</b></li>
+              <li><b>「デプロイ」</b>クリック → 権限を承認</li>
+              <li>表示された<b>「ウェブアプリ URL」</b> (<code class="inline">…/exec</code> で終わるもの) をコピー</li>
+              <li>そのURLをスマホ/PCで開いて使う(SettingsでAPI KeyとTokenだけ入力すればOK)</li>
+            </ol>
+
+            <div style="margin-top:14px">
+              <button class="copy-code-btn" id="copy-gas-code">⎘ COPY Code.gs</button>
+            </div>
+
+<pre class="gas-code" id="gas-code-block">// =====================================================
+// X Reply &amp; Quote Composer · GAS Backend + Frontend
+// =====================================================
+const SECRET_TOKEN = 'CHANGE_ME_TO_RANDOM_STRING'; // ★ここを任意の文字列に変更★
+const SHEET_NAME = 'posts';
+
+const HEADERS = [
+  'timestamp','source_text','source_images','genre','tone',
+  'analysis','reply_used','quote_used','reply_drafts','quote_drafts',
+  'tone_setting','length_setting','rating','memo'
+];
+
+/**
+ * doGet: ブラウザからアクセス時にHTMLアプリを配信
+ */
+function doGet(e) {
+  const tpl = HtmlService.createTemplateFromFile('Index');
+  return tpl.evaluate()
+    .setTitle('Reply Forge — X Composer')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no');
+}
+
+/**
+ * doPost: フロントエンドからのAPI呼び出しを処理 (同一オリジンなのでスマホでも動く)
+ */
+function doPost(e) {
+  try {
+    const data = JSON.parse(e.postData.contents);
+    if (data.token !== SECRET_TOKEN) {
+      return _json({ ok: false, error: 'Invalid token' });
+    }
+    const action = data.action;
+    if (action === 'append') return _json(appendRow(data.payload));
+    if (action === 'list')   return _json(listRows(data.limit || 500));
+    if (action === 'update') return _json(updateRow(data.row, data.payload));
+    if (action === 'delete') return _json(deleteRow(data.row));
+    if (action === 'ping')   return _json({ ok: true, ts: new Date().toISOString() });
+    return _json({ ok: false, error: 'Unknown action: ' + action });
+  } catch (err) {
+    return _json({ ok: false, error: String(err) });
+  }
+}
+
+function _sheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(SHEET_NAME);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET_NAME);
+    sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
+    sh.setFrozenRows(1);
+    sh.getRange(1,1,1,HEADERS.length).setFontWeight('bold').setBackground('#1a1a1a').setFontColor('#f0ff3a');
+  } else if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function appendRow(p) {
+  const sh = _sheet();
+  const row = HEADERS.map(h =&gt; {
+    if (h === 'timestamp') return new Date().toISOString();
+    return p[h] !== undefined ? p[h] : '';
+  });
+  sh.appendRow(row);
+  return { ok: true, row: sh.getLastRow() };
+}
+
+function listRows(limit) {
+  const sh = _sheet();
+  const last = sh.getLastRow();
+  if (last &lt; 2) return { ok: true, rows: [] };
+  const start = Math.max(2, last - limit + 1);
+  const n = last - start + 1;
+  const values = sh.getRange(start, 1, n, HEADERS.length).getValues();
+  const rows = values.map((v, i) =&gt; {
+    const obj = { _row: start + i };
+    HEADERS.forEach((h, j) =&gt; obj[h] = v[j]);
+    return obj;
+  }).reverse();
+  return { ok: true, rows };
+}
+
+function updateRow(rowNum, payload) {
+  const sh = _sheet();
+  HEADERS.forEach((h, i) =&gt; {
+    if (payload[h] !== undefined) {
+      sh.getRange(rowNum, i + 1).setValue(payload[h]);
+    }
+  });
+  return { ok: true };
+}
+
+function deleteRow(rowNum) {
+  const sh = _sheet();
+  sh.deleteRow(rowNum);
+  return { ok: true };
+}
+
+function _json(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}</pre>
+          </div>
+        </details>
+
+        <details>
+          <summary>STEP 4 — 動作確認</summary>
+          <div class="body">
+            <ol class="step-list">
+              <li>SettingsでAPI Key・GAS URL・Tokenを保存</li>
+              <li><b>Test Gemini API</b> を押す → ✓が出ればOK</li>
+              <li><b>Test Sheet</b> を押す → ✓が出ればOK</li>
+              <li>Composeに戻り、適当なツイート本文を貼って Generate を実行</li>
+            </ol>
+          </div>
+        </details>
+
+        <details>
+          <summary>STEP 5 — 学習の仕組み (Hybrid Profile Distillation)</summary>
+          <div class="body">
+            <p style="font-size:13px;color:var(--ink-dim);line-height:1.8;margin-bottom:10px">
+              リプ/引用ポストを生成 → AI案を編集または手動入力 → <b>「これで投稿した」</b>を押すとSheetに記録されます。データ件数に上限はなく、何百件でも蓄積できます。
+            </p>
+            <p style="font-size:13px;color:var(--ink-dim);line-height:1.8;margin-bottom:10px">
+              次回の生成時、システムは<b>3段階のパイプライン</b>で動作します:
+            </p>
+            <ol class="step-list">
+              <li><b>Stage 1 (軽量解析)</b>: 元ツイートを軽量モデルで解析しジャンル・感情を特定</li>
+              <li><b>Stage 2 (類似抽出+蒸留)</b>: 全履歴から類似ジャンル/感情の投稿を上位30件抽出 → そのサブセットから「このジャンルでのあなたの文体プロファイル」をAIが蒸留 → ローカルにキャッシュ</li>
+              <li><b>Stage 3 (メイン生成)</b>: 蒸留済みプロファイル + 直近6件 + 類似トピック生サンプル6件を参考にメイン生成</li>
+            </ol>
+            <p style="font-size:13px;color:var(--ink-dim);line-height:1.8;margin-top:10px">
+              <b>キャッシュ自動失効</b>: 同じジャンルで新しい記録を追加すると、関連プロファイルキャッシュは自動で破棄され、次回ビルド時に最新データが反映されます。手動でリセットしたい場合は Settings → <code class="inline">Reset Profile Cache</code>。
+            </p>
+            <p style="font-size:13px;color:var(--ink-dim);line-height:1.8;margin-top:10px">
+              データが100件、500件と増えても、毎回のメインリクエストは軽量に保たれ、かつ全データが文体プロファイル蒸留を通じて反映されます。Style Library タブで全件横断の文体プロファイルを確認できます。
+            </p>
+          </div>
+        </details>
+
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ======= PASTE THREAD MODAL ======= -->
+<div class="modal-bg" id="paste-modal">
+  <div class="modal">
+    <h3>会話をまとめてペースト</h3>
+    <div class="desc">
+      Xから複数の発言をコピーしてここに貼り付けると、自動で<b>「誰が・何を発言したか」</b>を判定して構造化します。<br>
+      投稿者名・日時・「引用」「返信先」などの行は自動で除去されます。
+    </div>
+    <textarea id="paste-modal-text" placeholder="例:
+ANA【公式】
+@ANA_travel_info
+·
+4月27日
+新しい国内線運賃のポイント✈️
+...
+
+ここしょー
+@cocoshooo
+·
+21時間
+｢国内線新運賃導入、SFC改定で民度の悪い客層が減る！｣...
+..."></textarea>
+    <div class="modal-actions">
+      <button class="btn-mini" id="paste-modal-cancel">キャンセル</button>
+      <button class="btn-mini primary" id="paste-modal-parse">▶ 解析して取り込む</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// =========================================================================
+// CONSTANTS & STATE
+// =========================================================================
+const LS_KEY = 'replyforge.cfg.v1';
+const LS_HIST_CACHE = 'replyforge.hist.cache.v1';
+const LS_PROFILE_CACHE = 'replyforge.profile.cache.v1'; // distilled style profile from full history
+
+const state = {
+  cfg: {
+    apiKey: '',
+    model: 'gemini-2.5-flash',
+    gasUrl: '',
+    gasToken: '',
+    customPrompt: '',
+    myHandle: ''
+  },
+  images: [],          // [{name, type, data:base64WithoutPrefix}] for single mode
+  lastAnalysis: null,
+  lastReplies: [],
+  lastQuotes: [],
+  history: [],         // cached history rows
+  styleProfile: null,
+  mode: 'single',      // 'single' | 'thread'
+  thread: [],          // [{id, author, text, isMe, images:[]}]
+  replyTarget: 'last', // index or 'last'
+  profileCache: {}     // { "<cacheKey>": { profile, samples, builtFromCount, builtAt } }
+};
+
+let threadIdCounter = 1;
+const SIMILAR_TOP_K = 30;        // 類似度上位何件をプロファイル生成に使うか
+const PROFILE_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7日でTTL
+
+// =========================================================================
+// UTIL
+// =========================================================================
+const $ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => [...r.querySelectorAll(s)];
+
+function toast(msg, kind='ok') {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'toast show ' + kind;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(()=> t.className='toast', 3200);
+}
+
+function fmtDate(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (isNaN(d)) return iso;
+  const m = String(d.getMonth()+1).padStart(2,'0');
+  const dd = String(d.getDate()).padStart(2,'0');
+  const hh = String(d.getHours()).padStart(2,'0');
+  const mm = String(d.getMinutes()).padStart(2,'0');
+  return `${d.getFullYear()}-${m}-${dd} ${hh}:${mm}`;
+}
+
+function esc(s) {
+  return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/**
+ * 堅牢なJSONパーサー — Gemini応答の様々な形式を吸収
+ *  - マークダウンコードフェンス(```json … ```)を除去
+ *  - 前後のテキストを除去（{ から始まる範囲を抽出）
+ *  - 末尾が途切れたJSONを修復試行（MAX_TOKENS時など）
+ */
+function robustJsonParse(raw) {
+  if (!raw) throw new Error('空応答');
+  let s = String(raw).trim();
+  // 1. マークダウンコードフェンス除去
+  s = s.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '');
+  // 2. 一発でパースできる?
+  try { return JSON.parse(s); } catch(_){}
+  // 3. { から始まる範囲を抽出 (greedy = 最後の } まで)
+  const firstBrace = s.indexOf('{');
+  if (firstBrace < 0) throw new Error('JSONが見つかりません: ' + s.slice(0,80));
+  s = s.slice(firstBrace);
+  // 4. 末尾の余計な文字 (}以降) があれば最後の } までで切る
+  const lastBrace = s.lastIndexOf('}');
+  if (lastBrace > 0) {
+    const candidate = s.slice(0, lastBrace + 1);
+    try { return JSON.parse(candidate); } catch(_){}
+    s = candidate;
+  }
+  // 5. 末尾が壊れている可能性 → 段階的に閉じ括弧を補修
+  //    "...replies": [{...}, {...   みたいな途中切れの場合、
+  //    末尾から1文字ずつ削りながら }, } で閉じてパース試行
+  for (let trim = 0; trim < 500 && s.length > 10; trim++) {
+    // 末尾の不完全部分(",", 開いた " など)を除去
+    let candidate = s;
+    // 開いてる文字列リテラルを除去
+    const lastQuote = candidate.lastIndexOf('"');
+    if (lastQuote > 0) {
+      // ダブルクォートのペアが揃ってるかチェック
+      const quoteCount = (candidate.match(/(?<!\\)"/g) || []).length;
+      if (quoteCount % 2 === 1) {
+        // 奇数 → 最後の " の前で切る
+        candidate = candidate.slice(0, lastQuote);
+      }
+    }
+    // 末尾のカンマ/不完全なkey除去
+    candidate = candidate.replace(/[,\s]*"[^"]*"?\s*:?\s*$/, '').replace(/,\s*$/, '');
+    // [, { の数で必要な閉じ括弧を計算
+    let openObj = 0, openArr = 0;
+    let inStr = false, escNext = false;
+    for (let i = 0; i < candidate.length; i++) {
+      const c = candidate[i];
+      if (escNext) { escNext = false; continue; }
+      if (c === '\\') { escNext = true; continue; }
+      if (c === '"') { inStr = !inStr; continue; }
+      if (inStr) continue;
+      if (c === '{') openObj++;
+      else if (c === '}') openObj--;
+      else if (c === '[') openArr++;
+      else if (c === ']') openArr--;
+    }
+    // 不足分を閉じる
+    let fixed = candidate;
+    while (openArr-- > 0) fixed += ']';
+    while (openObj-- > 0) fixed += '}';
+    try { return JSON.parse(fixed); } catch(_){}
+    // 1文字削って再試行
+    s = s.slice(0, -1);
+  }
+  throw new Error('JSON修復失敗: ' + raw.slice(0,200));
+}
+
+function tweetCharCount(text) {
+  // approx: japanese chars count as 2 in Twitter? we'll simplify and just use length
+  // X allows 280 latin chars or 140 japanese effective (since each JP char = 2 weight)
+  // we'll display character length and warn at >140
+  return [...(text||'')].length;
+}
+
+// =========================================================================
+// CONFIG (LOCAL STORAGE)
+// =========================================================================
+function loadCfg() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) Object.assign(state.cfg, JSON.parse(raw));
+  } catch(e){}
+  $('#cfg-api-key').value = state.cfg.apiKey || '';
+  $('#cfg-model').value = state.cfg.model || 'gemini-2.5-flash';
+  $('#cfg-gas-url').value = state.cfg.gasUrl || '';
+  $('#cfg-gas-token').value = state.cfg.gasToken || '';
+  $('#cfg-custom-prompt').value = state.cfg.customPrompt || '';
+  if ($('#my-handle')) $('#my-handle').value = state.cfg.myHandle || '';
+
+  // GAS自身でホストされている場合はURL欄が空でもOK
+  if (isHostedOnGas()) {
+    const hint = $('#gas-url-hint');
+    if (hint) {
+      hint.innerHTML = '<span style="color:var(--ok)">✓ このアプリ自身がGASでホストされています</span> — URL欄は<b>空でOK</b>です(自動検出されます)';
+    }
+    const inp = $('#cfg-gas-url');
+    if (inp) inp.placeholder = '(空欄でOK・自動検出します)';
+  }
+
+  updateStatusBar();
+}
+
+function saveCfg() {
+  state.cfg.apiKey = $('#cfg-api-key').value.trim();
+  state.cfg.model = $('#cfg-model').value;
+  state.cfg.gasUrl = $('#cfg-gas-url').value.trim();
+  state.cfg.gasToken = $('#cfg-gas-token').value.trim();
+  state.cfg.customPrompt = $('#cfg-custom-prompt').value.trim();
+  // myHandle is set via thread mode field
+  if ($('#my-handle')) state.cfg.myHandle = $('#my-handle').value.trim();
+  localStorage.setItem(LS_KEY, JSON.stringify(state.cfg));
+  updateStatusBar();
+  toast('Configuration saved ✓');
+}
+
+function isHostedOnGas() {
+  const here = window.location.href;
+  return /script\.google(usercontent)?\.com/.test(here) && /\/exec/.test(here);
+}
+
+function updateStatusBar() {
+  $('#status-api').textContent = state.cfg.apiKey ? '●READY' : '●NOT SET';
+  $('#status-api').style.color = state.cfg.apiKey ? 'var(--ok)' : 'var(--err)';
+  // GAS URL は (a) 設定済み もしくは (b) 自分自身がGAS上ホストされているなら OK
+  const onGas = isHostedOnGas();
+  const sheetReady = (onGas || state.cfg.gasUrl) && state.cfg.gasToken;
+  $('#status-sheet').textContent = sheetReady ? (onGas ? '●HOSTED' : '●READY') : '●NOT SET';
+  $('#status-sheet').style.color = sheetReady ? 'var(--ok)' : 'var(--err)';
+}
+
+// =========================================================================
+// DEBUG LOG (画面内コンソール) — iOS Safariで何が起きてるか可視化
+// =========================================================================
+const debugLog = {
+  logs: [],
+  push(msg, kind='') {
+    const ts = new Date().toLocaleTimeString();
+    this.logs.push({ ts, msg, kind });
+    if (this.logs.length > 200) this.logs.shift();
+    this.render();
+  },
+  render() {
+    const body = document.getElementById('debug-log-body');
+    if (!body) return;
+    body.innerHTML = this.logs.map(l =>
+      `<div class="dbg-line ${l.kind}"><span class="ts">${l.ts}</span>${(l.msg+'').replace(/[<>&]/g, c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]))}</div>`
+    ).join('');
+    body.scrollTop = body.scrollHeight;
+  },
+  clear() { this.logs = []; this.render(); }
+};
+// 既存のconsoleもデバッグログに流す
+const _origLog = console.log.bind(console);
+const _origErr = console.error.bind(console);
+const _origWarn = console.warn.bind(console);
+console.log = function(...a){ try{ debugLog.push(a.map(x=>typeof x==='object'?JSON.stringify(x):String(x)).join(' ')); }catch(_){} _origLog(...a); };
+console.error = function(...a){ try{ debugLog.push(a.map(x=>typeof x==='object'?JSON.stringify(x):String(x)).join(' '),'err'); }catch(_){} _origErr(...a); };
+console.warn = function(...a){ try{ debugLog.push(a.map(x=>typeof x==='object'?JSON.stringify(x):String(x)).join(' '),'warn'); }catch(_){} _origWarn(...a); };
+window.addEventListener('error', (e) => debugLog.push(`JS ERR: ${e.message} @${e.filename}:${e.lineno}`, 'err'));
+window.addEventListener('unhandledrejection', (e) => debugLog.push(`PROMISE REJECT: ${e.reason}`, 'err'));
+
+// debug-toggleボタン
+document.getElementById('debug-toggle')?.addEventListener('click', () => {
+  const log = document.getElementById('debug-log');
+  const tog = document.getElementById('debug-toggle');
+  const show = !log.classList.contains('show');
+  log.classList.toggle('show', show);
+  tog.classList.toggle('active', show);
+});
+document.getElementById('debug-clear')?.addEventListener('click', () => debugLog.clear());
+document.getElementById('debug-close')?.addEventListener('click', () => {
+  document.getElementById('debug-log').classList.remove('show');
+  document.getElementById('debug-toggle').classList.remove('active');
+});
+
+debugLog.push('▸ App loaded', 'ok');
+debugLog.push(`▸ UA: ${navigator.userAgent.slice(0,80)}`);
+debugLog.push(`▸ URL: ${location.href.slice(0,80)}`);
+
+// =========================================================================
+// NAV — hashchange + click 両刀方式 (iOS Safari完全対応)
+// =========================================================================
+window.navTo = function(sec) {
+  debugLog.push(`navTo(${sec})`, 'ok');
+  // bottom tabs (mobile)
+  document.querySelectorAll('.btab').forEach(b => {
+    b.classList.toggle('active', b.dataset.tab === sec);
+  });
+  // sidebar items (desktop)
+  document.querySelectorAll('.nav-item').forEach(b => {
+    b.classList.toggle('active', b.dataset.section === sec);
+  });
+  // sections
+  document.querySelectorAll('.section').forEach(s => {
+    s.classList.toggle('active', s.id === 'section-' + sec);
+  });
+  if (sec === 'history' && typeof refreshHistory === 'function') refreshHistory();
+  if (sec === 'library' && typeof renderLibrary === 'function') renderLibrary();
+  // close mobile sidebar
+  const cb = document.getElementById('sb-toggle');
+  if (cb) cb.checked = false;
+  // scroll to top
+  try { window.scrollTo(0, 0); } catch(_){}
+};
+
+// hashchange監視: <a href="#section-xxx"> のタップで自動的に発火
+function _navFromHash() {
+  const h = (location.hash || '').replace('#section-', '').replace('#', '');
+  if (h && document.getElementById('section-' + h)) {
+    window.navTo(h);
+  }
+}
+window.addEventListener('hashchange', _navFromHash);
+
+// bottom tabs click (一応addEventListenerも) — hashchangeで自動発火するので保険
+document.querySelectorAll('.btab').forEach(a => {
+  a.addEventListener('click', (e) => {
+    const tab = a.dataset.tab;
+    debugLog.push(`btab click: ${tab}`);
+    // href="#section-xxx" がブラウザによって設定されるので、hashchangeで navTo が呼ばれる
+    // ただしiOSの一部条件で hashchange が発火しないことがあるので明示呼び出し
+    if (tab) {
+      // 少し遅延させてhashchangeのほうが優先するのを待つ
+      setTimeout(() => window.navTo(tab), 0);
+    }
+  });
+});
+
+// sidebar nav-item は addEventListener (PCのみ実質使用)
+$$('.nav-item').forEach(btn => {
+  btn.addEventListener('click', (e) => {
+    const sec = btn.dataset.section;
+    if (sec) window.navTo(sec);
+  });
+});
+
+// =========================================================================
+// MOBILE SIDEBAR (CSS-only with checkbox - JS only handles auto-close on nav)
+// =========================================================================
+function closeSidebar() {
+  const cb = document.getElementById('sb-toggle');
+  if (cb) cb.checked = false;
+}
+function openSidebar() {
+  const cb = document.getElementById('sb-toggle');
+  if (cb) cb.checked = true;
+}
+
+// =========================================================================
+// IMAGE INPUT
+// =========================================================================
+const dropZone = $('#drop-zone');
+const imgInput = $('#img-input');
+
+imgInput.addEventListener('change', e => handleFiles(e.target.files));
+
+['dragenter','dragover'].forEach(ev =>
+  dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.add('dragover'); })
+);
+['dragleave','drop'].forEach(ev =>
+  dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.remove('dragover'); })
+);
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  if (e.dataTransfer?.files) handleFiles(e.dataTransfer.files);
+});
+// paste image support
+$('#src-text').addEventListener('paste', e => {
+  const items = e.clipboardData?.items || [];
+  const files = [];
+  for (const it of items) {
+    if (it.kind === 'file' && it.type.startsWith('image/')) {
+      const f = it.getAsFile();
+      if (f) files.push(f);
+    }
+  }
+  if (files.length) handleFiles(files);
+});
+
+async function handleFiles(files) {
+  for (const f of files) {
+    if (!f.type.startsWith('image/')) continue;
+    if (state.images.length >= 4) { toast('画像は最大4枚まで', 'err'); break; }
+    const data = await fileToBase64(f);
+    state.images.push({ name: f.name, type: f.type, data });
+  }
+  renderPreview();
+}
+
+function fileToBase64(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.split(',')[1]);
+    r.onerror = () => rej();
+    r.readAsDataURL(file);
+  });
+}
+
+function renderPreview() {
+  const wrap = $('#preview');
+  wrap.innerHTML = '';
+  state.images.forEach((im, idx) => {
+    const div = document.createElement('div');
+    div.className = 'thumb';
+    div.innerHTML = `<img src="data:${im.type};base64,${im.data}"><button class="rm" data-i="${idx}">✕</button>`;
+    wrap.appendChild(div);
+  });
+  $$('.thumb .rm').forEach(b => b.addEventListener('click', e => {
+    const i = +e.target.dataset.i;
+    state.images.splice(i,1);
+    renderPreview();
+  }));
+}
+
+// =========================================================================
+// THREAD MODE
+// =========================================================================
+function newThreadItem(author='', text='', isMe=false) {
+  return { id: 'ti-' + (threadIdCounter++), author, text, isMe, images: [] };
+}
+
+function ensureThreadDefault() {
+  if (state.thread.length === 0) {
+    state.thread.push(newThreadItem('', '', false));
+    state.thread.push(newThreadItem('', '', false));
+  }
+}
+
+function renderThread() {
+  const wrap = $('#thread-list');
+  if (!wrap) return;
+
+  // sync myHandle into items: matching author => isMe
+  const myH = ($('#my-handle')?.value || '').trim().toLowerCase().replace(/^@/,'');
+  if (myH) {
+    state.thread.forEach(t => {
+      const a = (t.author || '').trim().toLowerCase().replace(/^@/,'');
+      if (a && (a === myH || a.includes(myH) || myH.includes(a))) t.isMe = true;
+    });
+  }
+
+  wrap.innerHTML = state.thread.map((it, idx) => {
+    const targetClass = (state.replyTarget === idx || (state.replyTarget === 'last' && idx === state.thread.length-1)) ? ' is-target' : '';
+    return `<div class="thread-item${it.isMe?' is-me':''}${targetClass}" data-id="${it.id}">
+      <div class="thread-item-head">
+        <div class="thread-item-num">#${idx+1}</div>
+        <input class="thread-item-author" placeholder="投稿者(例: @cocoshooo)" data-id="${it.id}" value="${esc(it.author||'')}">
+        <button class="thread-item-flag${it.isMe?' on':''}" data-id="${it.id}" title="自分の発言としてマーク">${it.isMe?'YOU':'me?'}</button>
+        <button class="thread-item-rm" data-id="${it.id}" title="削除">✕</button>
+      </div>
+      <textarea class="thread-item-text" placeholder="本文…" data-id="${it.id}">${esc(it.text||'')}</textarea>
+      ${it.images.length ? `<div class="thread-item-imgs">${it.images.map((im,i)=>`
+        <div class="ti-thumb"><img src="data:${im.type};base64,${im.data}"><button class="rm" data-id="${it.id}" data-i="${i}">✕</button></div>
+      `).join('')}</div>` : ''}
+      <div class="thread-item-foot">
+        <span>${(it.text||'').length} 文字 ${it.images.length?` · 🖼 ${it.images.length}`:''}</span>
+        <button class="thread-item-img-btn" data-id="${it.id}">🖼 add image</button>
+      </div>
+    </div>`;
+  }).join('');
+
+  // bindings
+  $$('.thread-item-author').forEach(el => el.addEventListener('input', e => {
+    const it = state.thread.find(x => x.id === e.target.dataset.id);
+    if (it) it.author = e.target.value;
+    syncIsMeFlags();
+  }));
+  $$('.thread-item-text').forEach(el => {
+    el.addEventListener('input', e => {
+      const it = state.thread.find(x => x.id === e.target.dataset.id);
+      if (it) it.text = e.target.value;
+      // update char count footer (lightweight)
+      const foot = el.closest('.thread-item').querySelector('.thread-item-foot span');
+      if (foot) foot.textContent = `${(it.text||'').length} 文字${it.images.length?` · 🖼 ${it.images.length}`:''}`;
+    });
+    // auto-grow
+    el.addEventListener('input', () => { el.style.height='auto'; el.style.height=(el.scrollHeight+2)+'px'; });
+    el.style.height='auto'; el.style.height=(el.scrollHeight+2)+'px';
+  });
+  $$('.thread-item-flag').forEach(b => b.addEventListener('click', e => {
+    const it = state.thread.find(x => x.id === e.target.dataset.id);
+    if (!it) return;
+    it.isMe = !it.isMe;
+    renderThread();
+    updateReplyTargetSelect();
+  }));
+  $$('.thread-item-rm').forEach(b => b.addEventListener('click', e => {
+    const id = e.target.dataset.id;
+    state.thread = state.thread.filter(x => x.id !== id);
+    if (state.thread.length === 0) state.thread.push(newThreadItem());
+    renderThread();
+    updateReplyTargetSelect();
+  }));
+  $$('.thread-item-img-btn').forEach(b => b.addEventListener('click', e => {
+    const id = e.target.dataset.id;
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
+    inp.onchange = async (ev) => {
+      const it = state.thread.find(x => x.id === id);
+      if (!it) return;
+      for (const f of ev.target.files) {
+        if (!f.type.startsWith('image/')) continue;
+        if (it.images.length >= 4) break;
+        const data = await fileToBase64(f);
+        it.images.push({ name: f.name, type: f.type, data });
+      }
+      renderThread();
+    };
+    inp.click();
+  }));
+  $$('.ti-thumb .rm').forEach(b => b.addEventListener('click', e => {
+    const it = state.thread.find(x => x.id === e.target.dataset.id);
+    if (it) it.images.splice(+e.target.dataset.i, 1);
+    renderThread();
+  }));
+
+  updateReplyTargetSelect();
+}
+
+function syncIsMeFlags() {
+  // re-evaluate isMe based on author == myHandle
+  const myH = ($('#my-handle')?.value || '').trim().toLowerCase().replace(/^@/,'');
+  if (!myH) return;
+  let changed = false;
+  state.thread.forEach(t => {
+    const a = (t.author || '').trim().toLowerCase().replace(/^@/,'');
+    const newMe = !!(a && (a === myH || a.includes(myH) || myH.includes(a)));
+    if (t.isMe !== newMe && a) { t.isMe = newMe; changed = true; }
+  });
+  if (changed) renderThread();
+}
+
+function updateReplyTargetSelect() {
+  const sel = $('#reply-target');
+  if (!sel) return;
+  const opts = ['<option value="last">最後の発言</option>'];
+  state.thread.forEach((it, i) => {
+    const label = `#${i+1} ${it.author || '(未設定)'}${it.isMe?' [自分]':''}: ${(it.text||'').slice(0,30)}${(it.text||'').length>30?'…':''}`;
+    opts.push(`<option value="${i}"${state.replyTarget==i?' selected':''}>${esc(label)}</option>`);
+  });
+  sel.innerHTML = opts.join('');
+}
+
+// MODE TOGGLE
+$$('.mode-btn').forEach(b => b.addEventListener('click', () => {
+  const mode = b.dataset.mode;
+  state.mode = mode;
+  $$('.mode-btn').forEach(x => x.classList.toggle('active', x===b));
+  $$('.mode-pane').forEach(p => p.classList.toggle('active', p.id === 'mode-'+mode));
+  if (mode === 'thread') {
+    ensureThreadDefault();
+    renderThread();
+  }
+}));
+
+// ======= 方向性プリセット =======
+$$('.dpreset').forEach(b => b.addEventListener('click', () => {
+  const dir = b.dataset.dir;
+  const inp = $('#opt-direction');
+  if (!inp) return;
+  const cur = inp.value.trim();
+  // 既に同じプリセットがactiveならクリア、そうでなければ置換
+  if (b.classList.contains('active')) {
+    inp.value = '';
+    b.classList.remove('active');
+  } else {
+    // すべてのプリセットactiveを外す
+    $$('.dpreset').forEach(x => x.classList.remove('active'));
+    inp.value = dir;
+    b.classList.add('active');
+  }
+  inp.focus();
+}));
+// 手入力した時はプリセットactiveを解除
+$('#opt-direction')?.addEventListener('input', () => {
+  $$('.dpreset').forEach(x => x.classList.remove('active'));
+});
+
+// THREAD CONTROLS
+$('#btn-add-thread-item').addEventListener('click', () => {
+  state.thread.push(newThreadItem());
+  renderThread();
+  // focus last
+  setTimeout(() => {
+    const items = $$('.thread-item-author');
+    if (items.length) items[items.length-1].focus();
+  }, 50);
+});
+$('#btn-clear-thread').addEventListener('click', () => {
+  if (state.thread.some(t => t.text || t.author)) {
+    if (!confirm('スレッドをクリアします。よろしいですか?')) return;
+  }
+  state.thread = [];
+  ensureThreadDefault();
+  renderThread();
+});
+$('#my-handle').addEventListener('input', () => {
+  state.cfg.myHandle = $('#my-handle').value.trim();
+  // persist immediately (lightweight)
+  localStorage.setItem(LS_KEY, JSON.stringify(state.cfg));
+  syncIsMeFlags();
+  renderThread();
+});
+$('#reply-target').addEventListener('change', () => {
+  const v = $('#reply-target').value;
+  state.replyTarget = v === 'last' ? 'last' : +v;
+  renderThread();
+});
+
+// PASTE MODAL
+$('#btn-paste-thread').addEventListener('click', () => {
+  $('#paste-modal').classList.add('show');
+  setTimeout(() => $('#paste-modal-text').focus(), 100);
+});
+$('#paste-modal-cancel').addEventListener('click', () => {
+  $('#paste-modal').classList.remove('show');
+});
+$('#paste-modal').addEventListener('click', (e) => {
+  if (e.target.id === 'paste-modal') $('#paste-modal').classList.remove('show');
+});
+$('#paste-modal-parse').addEventListener('click', () => {
+  const raw = $('#paste-modal-text').value;
+  const items = parsePastedThread(raw);
+  if (items.length === 0) { toast('解析できませんでした', 'err'); return; }
+  state.thread = items;
+  renderThread();
+  $('#paste-modal').classList.remove('show');
+  $('#paste-modal-text').value = '';
+  toast(`${items.length} 件の発言を取り込みました ✓`);
+});
+
+/**
+ * Parse Xからペーストされたテキストを構造化
+ * パターン: 名前\n@handle\n·\n時間/日付\n本文…\n(引用|返信先|n件のリプライ etc)
+ */
+function parsePastedThread(raw) {
+  if (!raw || !raw.trim()) return [];
+  const lines = raw.split(/\r?\n/);
+  const items = [];
+  let i = 0;
+  // strip noise
+  const NOISE = /^(返信先|引用|リポスト|表示|いいね|返信|プロモーション|プロモーション\s*ツイート|ツイート|スレッドを表示|もっと見る|スレッドへ移動|もっと表示)/;
+  const HANDLE = /^@[A-Za-z0-9_]{2,20}$/;
+  const TIMEISH = /^(·|・|\s*)?\s*(\d+\s*(秒|分|時間|時|日|月|年|s|m|h|d|w|y)|\d{1,2}月\d{1,2}日|\d{4}\/\d{1,2}\/\d{1,2}|\d+秒前|\d+分前|\d+時間前|\d+日前)\s*$/;
+  const STAT_LINE = /^[\d.,]+(K|M|万|千)?$/; // engagement counts
+
+  function isProbablyHandle(s){ return HANDLE.test(s.trim()); }
+  function isProbablyTime(s){ return TIMEISH.test(s.trim()); }
+  function isNoise(s){ return !s.trim() || NOISE.test(s.trim()) || STAT_LINE.test(s.trim()) || s.trim()==='·' || s.trim()==='・'; }
+
+  while (i < lines.length) {
+    // Find author block: name(non-noise) followed by @handle
+    let author = null;
+    while (i < lines.length && (isNoise(lines[i]) || lines[i].trim() === '')) i++;
+    if (i >= lines.length) break;
+
+    // Possible name line
+    const nameLine = lines[i].trim();
+    let handle = '';
+    if (isProbablyHandle(nameLine)) {
+      // No display name, just handle
+      handle = nameLine;
+      author = handle;
+      i++;
+    } else if (i+1 < lines.length && isProbablyHandle(lines[i+1].trim())) {
+      // name + handle pattern
+      handle = lines[i+1].trim();
+      author = handle; // prefer @handle for matching
+      i += 2;
+    } else {
+      // Treat this line as start of text (no author detected)
+      // If we have no items yet, accumulate as one anonymous item
+      let bodyLines = [];
+      while (i < lines.length && !(isProbablyHandle(lines[i].trim()) || (i+1 < lines.length && isProbablyHandle(lines[i+1].trim())))) {
+        if (!isNoise(lines[i])) bodyLines.push(lines[i]);
+        i++;
+      }
+      const body = bodyLines.join('\n').trim();
+      if (body) items.push(newThreadItem('', body, false));
+      continue;
+    }
+
+    // Skip time/separator lines after handle
+    while (i < lines.length && (isProbablyTime(lines[i]) || isNoise(lines[i]))) i++;
+
+    // Collect body until next author block
+    const bodyLines = [];
+    while (i < lines.length) {
+      // Lookahead: is this line a name leading to a handle?
+      const cur = lines[i];
+      const next = lines[i+1] || '';
+      if (isProbablyHandle(cur.trim())) break;
+      if (isProbablyHandle(next.trim()) && cur.trim() && !isNoise(cur)) {
+        // current is likely next author's name
+        break;
+      }
+      if (!isNoise(cur)) bodyLines.push(cur);
+      i++;
+    }
+    const body = bodyLines.join('\n').trim();
+    if (author || body) items.push(newThreadItem(author || '', body, false));
+  }
+
+  // Auto-mark "me" by handle
+  const myH = ($('#my-handle')?.value || '').trim().toLowerCase().replace(/^@/,'');
+  if (myH) {
+    items.forEach(t => {
+      const a = (t.author || '').trim().toLowerCase().replace(/^@/,'');
+      if (a && (a === myH || a.includes(myH))) t.isMe = true;
+    });
+  }
+  return items;
+}
+
+// =========================================================================
+// GEMINI API (with auto-retry + model fallback)
+// =========================================================================
+
+// Models tried in order if primary is overloaded
+const MODEL_FALLBACK_CHAIN = {
+  'gemini-2.5-pro':   ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite'],
+  'gemini-2.5-flash': ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'],
+  'gemini-2.0-flash': ['gemini-2.0-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro']
+};
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+// Status codes worth retrying / falling back on
+const RETRYABLE_CODES = new Set([408, 429, 500, 502, 503, 504]);
+
+async function _callGeminiOnce(model, prompt, images, opts) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(state.cfg.apiKey)}`;
+  const parts = [{ text: prompt }];
+  for (const im of images) parts.push({ inline_data: { mime_type: im.type, data: im.data } });
+
+  const body = {
+    contents: [{ role: 'user', parts }],
+    generationConfig: {
+      temperature: opts.temperature ?? 0.85,
+      topP: 0.95,
+      maxOutputTokens: opts.maxTokens ?? 2048,
+      responseMimeType: opts.json ? 'application/json' : 'text/plain'
+    }
+  };
+
+  // 60s timeout per try
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), 60000);
+
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: ctrl.signal
+    });
+  } catch (e) {
+    clearTimeout(tid);
+    // network error / abort -> treat as retryable
+    const err = new Error(e.name === 'AbortError' ? 'タイムアウト (60s)' : ('ネットワークエラー: ' + e.message));
+    err.retryable = true;
+    err.status = 0;
+    throw err;
+  }
+  clearTimeout(tid);
+
+  if (!res.ok) {
+    const text = await res.text();
+    const err = new Error(`Gemini API ${res.status}: ${text.slice(0,180)}`);
+    err.status = res.status;
+    err.retryable = RETRYABLE_CODES.has(res.status);
+    err.body = text;
+    throw err;
+  }
+  const data = await res.json();
+  const out = data.candidates?.[0]?.content?.parts?.map(p => p.text).filter(Boolean).join('\n') || '';
+  const finishReason = data.candidates?.[0]?.finishReason;
+
+  // MAX_TOKENS = 出力枠を使い切った。retry時に枠を増やすシグナルとして例外を投げる
+  if (finishReason === 'MAX_TOKENS') {
+    const err = new Error('Empty response (reason: MAX_TOKENS) — 出力上限。次回はトークン枠を増やしてリトライ');
+    err.retryable = true;
+    err.maxTokensHit = true;
+    err.partial = out; // 部分応答も保持
+    throw err;
+  }
+
+  if (!out) {
+    // possibly safety-blocked - surface that
+    const reason = finishReason || data.promptFeedback?.blockReason;
+    if (reason) {
+      const err = new Error(`Empty response (reason: ${reason})`);
+      err.retryable = (reason === 'RECITATION' || reason === 'OTHER');
+      throw err;
+    }
+  }
+  return out;
+}
+
+/**
+ * Smart Gemini caller:
+ *   1. retry on 503/429/5xx with exponential backoff + jitter
+ *   2. fallback to alternative models if all retries fail
+ *   3. report progress via opts.onProgress(status, attempt, model)
+ */
+async function callGemini(prompt, images = [], opts = {}) {
+  if (!state.cfg.apiKey) throw new Error('Gemini API Keyが設定されていません');
+
+  const primary = state.cfg.model || 'gemini-2.5-flash';
+  const chain = MODEL_FALLBACK_CHAIN[primary] || [primary, 'gemini-2.5-flash', 'gemini-2.0-flash'];
+  const maxRetriesPerModel = 3;
+  const onProgress = opts.onProgress || (()=>{});
+
+  // 動的に増やせるよう局所コピーを作る (MAX_TOKENS時に増量)
+  let dynamicOpts = { ...opts };
+
+  let lastErr;
+  for (let mi = 0; mi < chain.length; mi++) {
+    const model = chain[mi];
+    for (let attempt = 1; attempt <= maxRetriesPerModel; attempt++) {
+      try {
+        onProgress({ phase: 'try', model, attempt, modelIndex: mi, totalModels: chain.length });
+        const out = await _callGeminiOnce(model, prompt, images, dynamicOpts);
+        if (mi > 0 || attempt > 1) {
+          onProgress({ phase: 'recovered', model, attempt });
+        }
+        return out;
+      } catch (e) {
+        lastErr = e;
+        // MAX_TOKENS hit -> increase token budget for next attempt
+        if (e.maxTokensHit) {
+          const old = dynamicOpts.maxTokens || 2048;
+          dynamicOpts.maxTokens = Math.min(32000, Math.floor(old * 1.8));
+          onProgress({ phase: 'retry', model, attempt, nextWaitMs: 200, error: `MAX_TOKENS — 出力枠を ${old} → ${dynamicOpts.maxTokens} に増量してリトライ` });
+        }
+        // non-retryable -> bail out from this model loop and only fall back if retryable-class
+        if (!e.retryable) {
+          // 400/401/403 = key/request issue. Don't loop.
+          if (e.status && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) {
+            throw e;
+          }
+        }
+        // exponential backoff with jitter
+        const last = attempt === maxRetriesPerModel;
+        if (!last) {
+          const wait = e.maxTokensHit ? 200 : (Math.min(8000, 800 * Math.pow(2, attempt - 1)) + Math.random() * 400);
+          if (!e.maxTokensHit) {
+            onProgress({ phase: 'retry', model, attempt, nextWaitMs: Math.round(wait), error: e.message });
+          }
+          await sleep(wait);
+        } else {
+          onProgress({ phase: 'model-exhausted', model, error: e.message });
+        }
+      }
+    }
+    // try next model in chain (small pause to be nice to the API)
+    if (mi < chain.length - 1) {
+      onProgress({ phase: 'switching', from: model, to: chain[mi+1] });
+      await sleep(600);
+    }
+  }
+  throw new Error(`全モデル試行失敗 — ${lastErr?.message || 'unknown'}`);
+}
+
+// =========================================================================
+// GAS / SHEET API
+// =========================================================================
+async function callGAS(action, payload = {}) {
+  // 自動推定: GASのHTMLサービス内で動いている場合 (URLが /macros/s/.../exec) は
+  // gasUrl設定が空でも自動的にwindow.location.hrefを使う
+  let url = state.cfg.gasUrl;
+  if (!url) {
+    const here = window.location.href.split('?')[0].split('#')[0];
+    if (/script\.google(usercontent)?\.com/.test(here) && /\/exec/.test(here)) {
+      url = here;
+    }
+  }
+  if (!url) {
+    throw new Error('GAS URLが未設定です (Settings)');
+  }
+  if (!state.cfg.gasToken) {
+    throw new Error('GAS Tokenが未設定です (Settings)');
+  }
+
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // avoid CORS preflight
+      body: JSON.stringify({ token: state.cfg.gasToken, action, ...payload }),
+      redirect: 'follow'
+    });
+  } catch (e) {
+    throw new Error(`ネットワーク失敗 (${e.message}) / URL: ${url.slice(0,80)}…`);
+  }
+  if (!res.ok) {
+    const body = await res.text().catch(()=>'');
+    throw new Error(`GAS HTTP ${res.status} ${body.slice(0,120)}`);
+  }
+  let json;
+  try {
+    json = await res.json();
+  } catch (e) {
+    const body = await res.text().catch(()=>'');
+    throw new Error(`GASのJSONパース失敗。HTMLが返っている可能性 (デプロイ設定を確認): ${body.slice(0,120)}`);
+  }
+  if (!json.ok) throw new Error(json.error || 'GAS error');
+  return json;
+}
+
+// =========================================================================
+// HISTORY
+// =========================================================================
+async function refreshHistory() {
+  const list = $('#history-list');
+  list.innerHTML = '<div class="empty">Loading…</div>';
+  try {
+    const r = await callGAS('list', { limit: 200 });
+    state.history = r.rows || [];
+    localStorage.setItem(LS_HIST_CACHE, JSON.stringify(state.history));
+    renderHistory();
+    updateStats();
+  } catch (e) {
+    // try cache
+    try {
+      const cached = JSON.parse(localStorage.getItem(LS_HIST_CACHE) || '[]');
+      if (cached.length) {
+        state.history = cached;
+        renderHistory();
+        toast('Sheetに接続できないためキャッシュ表示中: ' + e.message, 'err');
+        return;
+      }
+    } catch(_){}
+    list.innerHTML = `<div class="empty" style="color:var(--err)">Error: ${esc(e.message)}</div>`;
+  }
+}
+
+function renderHistory() {
+  const q = $('#hist-search').value.toLowerCase();
+  const f = $('#hist-filter').value;
+  const list = $('#history-list');
+  let rows = state.history.slice();
+  if (f === 'reply') rows = rows.filter(r => r.reply_used);
+  if (f === 'quote') rows = rows.filter(r => r.quote_used);
+  if (q) rows = rows.filter(r =>
+    (r.source_text||'').toLowerCase().includes(q) ||
+    (r.reply_used||'').toLowerCase().includes(q) ||
+    (r.quote_used||'').toLowerCase().includes(q) ||
+    (r.genre||'').toLowerCase().includes(q)
+  );
+
+  $('#history-meta').textContent = `${rows.length} records`;
+
+  if (!rows.length) {
+    list.innerHTML = '<div class="empty">No records</div>';
+    return;
+  }
+
+  list.innerHTML = rows.map(r => {
+    const replyHtml = r.reply_used ? `<div class="out"><span class="lbl">REPLY</span>${esc(r.reply_used)}</div>` : '';
+    const quoteHtml = r.quote_used ? `<div class="out" style="margin-top:6px"><span class="lbl">QUOTE</span>${esc(r.quote_used)}</div>` : '';
+    return `<div class="history-item">
+      <div class="num">#${r._row}</div>
+      <div class="body">
+        <div class="src">→ ${esc((r.source_text||'').slice(0,140))}${(r.source_text||'').length>140?'…':''}</div>
+        ${replyHtml}${quoteHtml}
+        ${r.genre ? `<div style="margin-top:6px"><span class="tag">${esc(r.genre)}</span></div>` : ''}
+      </div>
+      <div class="meta">
+        ${fmtDate(r.timestamp)}
+        <div style="margin-top:6px"><button class="btn-mini" data-del="${r._row}">DEL</button></div>
+      </div>
+    </div>`;
+  }).join('');
+
+  $$('[data-del]').forEach(b => b.addEventListener('click', async (e) => {
+    if (!confirm('このレコードを削除します。よろしいですか?')) return;
+    try {
+      await callGAS('delete', { row: +e.target.dataset.del });
+      toast('Deleted ✓');
+      refreshHistory();
+    } catch(err) { toast('削除失敗: '+err.message, 'err'); }
+  }));
+}
+
+function updateStats() {
+  const total = state.history.length;
+  const replies = state.history.filter(r => r.reply_used).length;
+  const quotes = state.history.filter(r => r.quote_used).length;
+  const used = state.history.filter(r => r.reply_used || r.quote_used).length;
+  $('#stat-total').textContent = total;
+  $('#stat-replies').textContent = replies;
+  $('#stat-quotes').textContent = quotes;
+  $('#stat-learned').textContent = used;  // 全件カウント
+  if (total > 0) {
+    $('#learn-bar').style.display = 'flex';
+    $('#learn-count').textContent = used;
+  }
+}
+
+// =========================================================================
+// PROMPT BUILDER
+// =========================================================================
+// LEARNING CONTEXT — Hybrid: similar-genre selection + distilled profile
+// =========================================================================
+
+/**
+ * 履歴の中から「カテゴリ・感情・タグが類似する」ものを優先抽出
+ * @param {object} hint - { category, emotion, sub_tags[] } 元ツイートの解析結果
+ * @returns {object} { similar: [...], recent: [...], allUsed: [...] }
+ */
+function selectLearningSamples(hint = {}) {
+  const allUsed = state.history.filter(r => r.reply_used || r.quote_used);
+  if (allUsed.length === 0) return { similar: [], recent: [], allUsed: [] };
+
+  const targetCat = (hint.category || '').toLowerCase();
+  const targetEmo = (hint.emotion || '').toLowerCase();
+  const targetTags = (hint.sub_tags || []).map(t => (t||'').toLowerCase());
+
+  // Score every used record by similarity
+  const scored = allUsed.map(r => {
+    const cat = (r.genre || '').toLowerCase();
+    const emo = (r.tone || '').toLowerCase();
+    let analysisTags = [];
+    try {
+      const a = JSON.parse(r.analysis || '{}');
+      analysisTags = (a.sub_tags || []).map(t => (t||'').toLowerCase());
+    } catch(_){}
+
+    let score = 0;
+    if (targetCat && cat && (cat === targetCat || cat.includes(targetCat) || targetCat.includes(cat))) score += 5;
+    if (targetEmo && emo && (emo === targetEmo || emo.includes(targetEmo) || targetEmo.includes(emo))) score += 3;
+    // tag overlap
+    const overlap = targetTags.filter(t => analysisTags.some(at => at===t || at.includes(t) || t.includes(at)));
+    score += overlap.length * 2;
+    return { r, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+
+  // similar = top scoring (with score > 0)
+  const similar = scored.filter(s => s.score > 0).slice(0, SIMILAR_TOP_K).map(s => s.r);
+
+  // recent = always include the latest 8 (regardless of similarity, as backup signal)
+  const recent = allUsed.slice(0, 8);
+
+  return { similar, recent, allUsed };
+}
+
+function _serializeSamplesForPrompt(samples, maxN) {
+  return samples.slice(0, maxN).map((r, i) => {
+    let parts = [`--- 例${i+1} ---`];
+    if (r.source_text) parts.push(`[元/対象]: ${(r.source_text||'').slice(0,180)}`);
+    if (r.genre) parts.push(`[ジャンル]: ${r.genre}`);
+    if (r.reply_used) parts.push(`[私のリプ]: ${r.reply_used}`);
+    if (r.quote_used) parts.push(`[私の引用]: ${r.quote_used}`);
+    return parts.join('\n');
+  }).join('\n\n');
+}
+
+/**
+ * 類似サンプルから文体プロファイルを Gemini で蒸留
+ * キャッシュキー: category + emotion + 履歴件数 (件数が増えたら自動失効)
+ */
+async function buildDistilledProfile(hint, similarSamples, onProgress) {
+  if (similarSamples.length === 0) return null;
+
+  const cacheKey = `${(hint.category||'').toLowerCase()}|${(hint.emotion||'').toLowerCase()}|n${similarSamples.length}`;
+  const cached = state.profileCache[cacheKey];
+  const now = Date.now();
+  if (cached && (now - (cached.builtAt||0) < PROFILE_CACHE_TTL_MS)) {
+    if (onProgress) onProgress({ phase: 'profile-cache-hit', cacheKey, samples: cached.builtFromCount });
+    return cached.profile;
+  }
+
+  if (onProgress) onProgress({ phase: 'profile-building', samples: similarSamples.length });
+
+  const samplesText = _serializeSamplesForPrompt(similarSamples, 30);
+
+  const prompt = `以下は、あるユーザーがX(Twitter)で実際に投稿してきたリプ/引用ポストの中から、これから返信したい内容と「ジャンル・感情が似ているもの」を抽出した${similarSamples.length}件のサンプルです。
+
+このサンプル群から、ユーザーが**この種のトピックに反応するときの文体パターン**を抽出してください。
+全体を眺めて共通する癖・テンプレ・好む語彙・避ける表現を見つけてください。
+
+${samplesText}
+
+以下のJSON形式で出力してください(JSONのみ、説明や記号不要):
+{
+  "voice_summary": "このトピック領域での話し方を1-2文で(日本語)",
+  "frequent_phrases": ["よく使う言い回し・口癖10個以内"],
+  "sentence_patterns": ["典型的な文構造パターン3-5個 (例: '〜ですね、〜という気もします' など)"],
+  "punctuation": "句読点/記号/改行の癖を1文で",
+  "emoji_pattern": "絵文字の使い方を1文で",
+  "typical_length": "文字数感覚 (例: 'だいたい80-120字、長くて150字')",
+  "tone_keywords": ["このトピックでのトーン形容詞5個"],
+  "common_angles": ["このトピックで取りがちな切り口・スタンス3-5個"],
+  "avoid_patterns": ["避けがちな・使わない表現3個"]
+}`;
+
+  try {
+    // Use a lighter model for profile distillation to save quota & latency
+    const profileModel = 'gemini-2.5-flash-lite';
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${profileModel}:generateContent?key=${encodeURIComponent(state.cfg.apiKey)}`;
+    const body = {
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.3, maxOutputTokens: 1500, responseMimeType: 'application/json' }
+    };
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) {
+      // fallback: try with default chain (no progress callback to avoid noise)
+      const raw = await callGemini(prompt, [], { json:true, temperature:0.3, maxTokens:1500 });
+      const obj = robustJsonParse(raw);
+      _saveProfileCache(cacheKey, obj, similarSamples.length);
+      return obj;
+    }
+    const data = await res.json();
+    const text = data.candidates?.[0]?.content?.parts?.map(p => p.text).filter(Boolean).join('\n') || '';
+    const obj = robustJsonParse(text);
+    _saveProfileCache(cacheKey, obj, similarSamples.length);
+    return obj;
+  } catch (e) {
+    console.warn('Profile distillation failed:', e);
+    return null;
+  }
+}
+
+function _saveProfileCache(key, profile, count) {
+  state.profileCache[key] = { profile, builtFromCount: count, builtAt: Date.now() };
+  try { localStorage.setItem(LS_PROFILE_CACHE, JSON.stringify(state.profileCache)); } catch(_){}
+}
+
+/**
+ * ハイブリッド学習コンテキストをプロンプト用に組み立てる
+ * @param {object} hint - 解析hint(category, emotion, sub_tags)
+ * @param {object} distilledProfile - buildDistilledProfile()の結果(nullable)
+ * @returns {string} プロンプト挿入用テキスト
+ */
+function buildLearningContext(hint = null, distilledProfile = null) {
+  const allUsed = state.history.filter(r => r.reply_used || r.quote_used);
+  if (allUsed.length === 0) return '';
+
+  let ctx = '\n\n## 【ユーザーの過去投稿から抽出したパーソナル情報】\n';
+
+  // Section A: distilled profile (compressed knowledge from similar samples)
+  if (distilledProfile) {
+    ctx += `\n### A. ジャンル/感情が類似する過去投稿から抽出した文体プロファイル
+- 話し方の傾向: ${distilledProfile.voice_summary || ''}
+- よく使う言い回し: ${(distilledProfile.frequent_phrases||[]).join(' / ')}
+- 文構造パターン: ${(distilledProfile.sentence_patterns||[]).join(' / ')}
+- 句読点・改行: ${distilledProfile.punctuation || ''}
+- 絵文字: ${distilledProfile.emoji_pattern || ''}
+- 長さ感覚: ${distilledProfile.typical_length || ''}
+- トーン: ${(distilledProfile.tone_keywords||[]).join(' / ')}
+- このジャンルで取りがちな切り口: ${(distilledProfile.common_angles||[]).join(' / ')}
+- 避けがちな表現: ${(distilledProfile.avoid_patterns||[]).join(' / ')}
+
+このプロファイルは類似した過去投稿群から抽出されています。新しい生成にこの文体パターンを反映させてください。
+`;
+  }
+
+  // Section B: raw recent samples (last few, full context)
+  const recent = allUsed.slice(0, 6);
+  if (recent.length) {
+    ctx += `\n### B. 直近の投稿例 (最新${recent.length}件 — 全ジャンル横断)
+${_serializeSamplesForPrompt(recent, 6)}
+`;
+  }
+
+  // Section C: similar high-score samples (a few raw examples for grounding)
+  if (hint) {
+    const { similar } = selectLearningSamples(hint);
+    const topSimilar = similar.filter(r => !recent.includes(r)).slice(0, 6);
+    if (topSimilar.length) {
+      ctx += `\n### C. このトピックと類似する過去投稿例 (${topSimilar.length}件)
+${_serializeSamplesForPrompt(topSimilar, 6)}
+`;
+    }
+  }
+
+  ctx += `\n上記A/B/Cを総合し、ユーザー本人が書いたと思える自然な文を生成してください。模倣するのは「文体・語彙・トーン・切り口の好み」であり、過去の文をコピペするのではありません。`;
+  return ctx;
+}
+
+function buildMainPrompt(srcText, hasImage, hint = null, distilledProfile = null) {
+  const tone = $('#opt-tone').value;
+  const length = $('#opt-length').value;
+  const variants = $('#opt-variants').value;
+  const emoji = $('#opt-emoji').value;
+  const langMode = $('#opt-lang')?.value || 'auto';
+  const outputMode = $('#opt-output')?.value || 'both';
+  const direction = ($('#opt-direction')?.value || '').trim(); // ★ユーザー手入力の方向性
+  const lengthMap = { short:'80字以内', medium:'140字以内', long:'250字以内' };
+  const emojiMap = { none:'絵文字は使用しない', minimal:'絵文字は控えめに(0〜1個)', rich:'絵文字を効果的に複数使う' };
+  const toneMap = {
+    auto: '※ 過去の投稿例から判断したユーザーのトーンを踏襲する',
+    friendly:'フレンドリーで親しみやすい',
+    analytical:'分析的・論理的',
+    humor:'ユーモアがあり機知に富んだ',
+    empathetic:'共感的で温かい',
+    provocative:'やや挑発的・議論を呼ぶ',
+    casual:'カジュアル・口語的',
+    professional:'プロフェッショナルで丁寧'
+  };
+  const langInstr = {
+    auto: '元ツイートの言語を検出し、生成するリプ・引用ポストもすべて**その言語と同じ言語**で書く。日本語ツイートなら日本語で、英語ツイートなら英語で、など。元ツイートが画像のみの場合は画像の文化圏に合わせるか、不明な場合は日本語にフォールバックする。',
+    ja:   'リプ・引用ポストは必ず日本語で生成する(元ツイートの言語に関わらず)。',
+    src:  '元ツイートと同じ言語で生成する。'
+  };
+
+  const learning = buildLearningContext(hint, distilledProfile);
+  const custom = state.cfg.customPrompt ? `\n\n## 【追加カスタム指示】\n${state.cfg.customPrompt}\n` : '';
+  // ★ユーザー指定の方向性 — 最優先で反映させる
+  const directionBlock = direction ? `\n\n## 【★最優先: ユーザーが指定した返信の方向性 ★】
+ユーザーは今回、以下の方向で返信したいと指定しています。**この指示を全ての案に反映させてください**:
+
+「${direction}」
+
+この方向性は、トーン設定や過去の文体パターンより優先されます。生成する全ての案がこの方向に沿うようにしてください。複数案出す場合も、表現や切り口は変えつつ、根本的な方向性は維持してください。\n` : '';
+
+  // ===== build the source / context block =====
+  let contextBlock = '';
+  let outputDirective = '';
+
+  if (state.mode === 'thread') {
+    const myH = (state.cfg.myHandle || '').trim();
+    const items = state.thread.filter(t => (t.text || '').trim() || t.images.length > 0);
+    if (items.length === 0) return null;
+    const targetIdx = (state.replyTarget === 'last') ? items.length - 1 : Math.min(+state.replyTarget, items.length - 1);
+
+    contextBlock = `## 【会話スレッドの全体】
+以下はXでの会話の流れです。あなたのユーザーは "${myH || '(指定なし)'}" として参加しています。
+
+`;
+    items.forEach((it, idx) => {
+      const isMe = it.isMe;
+      const isTarget = idx === targetIdx;
+      contextBlock += `--- 発言 ${idx+1}${isMe ? ' [自分の発言]' : ''}${isTarget ? ' ★返信対象★' : ''} ---
+投稿者: ${it.author || '(不明)'}
+本文: ${it.text || '(本文なし)'}
+${it.images.length ? `画像: ${it.images.length}枚添付\n` : ''}
+`;
+    });
+
+    const target = items[targetIdx];
+    contextBlock += `\n## 【あなた(${myH || 'ユーザー'})が今から返信したい相手・発言】
+発言 ${targetIdx+1} (投稿者: ${target.author || '不明'}) の以下の内容に対する返信を考えます:
+「${target.text || ''}」
+
+`;
+
+    outputDirective = `重要:
+- これまでの会話の流れ・文脈を踏まえた上で、★返信対象★の発言に対する自然な返信を生成してください。
+- 自分が既に発言している場合は、その内容と矛盾せず、トーンも継続させてください。
+- 単発のリプではなく「会話のキャッチボールの一打」として成立する文を目指してください。`;
+  } else {
+    contextBlock = `## 【元ツイート】
+${srcText || '(本文なし)'}
+${hasImage ? '\n※ 画像が添付されています。画像の内容も合わせて解析してください。' : ''}
+
+`;
+    outputDirective = '';
+  }
+
+  // output sections
+  let outputSections = '';
+  let jsonReplyPart = `"replies": [
+    { "strategy": "切り口の短い説明(日本語)", "text": "リプ本文(生成言語)", "ja_translation": "本文が日本語以外なら自然な日本語訳、日本語なら空文字" }
+  ]`;
+  let jsonQuotePart = `"quotes": [
+    { "strategy": "切り口の短い説明(日本語)", "text": "引用ポスト本文(生成言語)", "ja_translation": "本文が日本語以外なら自然な日本語訳、日本語なら空文字" }
+  ]`;
+
+  if (outputMode === 'reply') {
+    outputSections = `- リプライ${variants}案 (異なる切り口で)
+- 引用ポストは生成しない (空配列にする)`;
+    jsonQuotePart = `"quotes": []`;
+  } else if (outputMode === 'quote') {
+    outputSections = `- 引用ポスト${variants}案 (異なる切り口で)
+- リプライは生成しない (空配列にする)`;
+    jsonReplyPart = `"replies": []`;
+  } else {
+    outputSections = `- リプライ${variants}案、引用ポスト${variants}案、それぞれ異なる切り口で生成`;
+  }
+
+  return `あなたはX(旧Twitter)で活動するユーザーのリプ&引用ポストの作成パートナーです。
+${state.mode === 'thread' ? '会話の流れを読み解き、ユーザーが返信したい相手への自然な返答を提案してください。' : '元ツイートを解析し、リプライ案と引用ポスト案を提案してください。'}
+
+${contextBlock}${outputDirective ? outputDirective + '\n\n' : ''}## 【言語ポリシー — 重要】
+${langInstr[langMode]}
+- detected_language には ISO 639-1 コード(ja, en, ko, zh, es, fr, de, ru, pt, ar, th, vi, id, hi など)、language_name には言語名(英語名)を入れる。
+- 生成された各 reply.text と quote.text の言語はすべて detected_language または上記ポリシーで指定された言語と一致すること。
+- もし生成言語が日本語以外になった場合、各 reply / quote に「ja_translation」フィールドを追加し、その本文の**自然な日本語訳**を併記すること(意味理解のため)。
+- 生成言語が日本語の場合、ja_translation は空文字でよい。
+- analysis.summary, analysis.intent などの解析項目は、何語であっても**常に日本語**で書く(ユーザーが日本語話者のため)。
+
+## 【出力要件】
+- トーン: ${toneMap[tone]}
+- 長さ: ${lengthMap[length]}
+- 絵文字: ${emojiMap[emoji]}
+${outputSections}
+
+## 【リプライと引用ポストの違い】
+- **リプライ**: 相手に直接話しかける形。会話の続きとして自然なもの。同意・補足・質問・共感など。${state.mode === 'thread' ? 'スレッドモードでは特に「これまでの流れを受けた一打」になるよう意識すること。' : ''}
+- **引用ポスト**: 自分のフォロワー向けに発信。元ツイートを紹介しつつ、自分の見解・追加情報・ツッコミ・要約・拡張を加えるもの。
+
+## 【ジャンル分類について】
+${state.mode === 'thread' ? '★返信対象★の発言を中心に' : '元ツイートを'}以下のような軸で分類してください:
+- カテゴリ (例: ビジネス, テック, ライフスタイル, ニュース, エンタメ, 学術, ポエム, 雑談, 議論, 告知, 自慢, 愚痴 など)
+- 投稿者の感情・意図 (例: 喜び・怒り・悲しみ・問題提起・情報共有・自己開示)
+- リプ/引用がやりやすい投稿か (1-5)
+- 注意点 (センシティブ要素、論争性など)
+${learning}${custom}${directionBlock}
+
+## 【出力形式 (厳密にJSONのみ。前後にテキストや\`\`\`は不要)】
+{
+  "analysis": {
+    "detected_language": "ja",
+    "language_name": "Japanese",
+    "source_translation_ja": "対象発言が日本語以外の場合のみ、その日本語訳を記載。日本語の場合は空文字。",
+    "category": "カテゴリ名",
+    "sub_tags": ["細かいタグ1", "タグ2"],
+    "intent": "投稿者の意図(1文・日本語)",
+    "emotion": "感情の主成分(日本語)",
+    "engagement_score": 1-5の整数,
+    "summary": "${state.mode === 'thread' ? '会話の流れと返信対象の発言の要点を1-2文でまとめる(日本語)' : '元ツイートの要点を1-2文でまとめる(日本語)'}",
+    "caution": "注意点があれば(なければ空文字・日本語)",
+    "key_points": ["反応すべきポイント1", "ポイント2"]
+  },
+  ${jsonReplyPart},
+  ${jsonQuotePart}
+}
+
+JSONのみを返してください。説明文・マークダウン記号は一切不要です。`;
+}
+
+// =========================================================================
+// GENERATE
+// =========================================================================
+/**
+ * Stage 1: 軽量解析 — 元ツイート/会話から category/emotion/sub_tags をざっくり取り出す
+ * これだけで類似サンプル選定に使える
+ */
+async function analyzeQuick(srcText, images) {
+  if (state.history.filter(r => r.reply_used || r.quote_used).length === 0) {
+    // 履歴ゼロなら解析不要
+    return null;
+  }
+  const prompt = `以下のX(Twitter)のツイート/会話を読み、ジャンル分類だけ素早く返してください。
+
+${srcText || '(画像のみ)'}
+
+JSONのみで出力(他のテキスト不要):
+{
+  "category": "カテゴリ(ビジネス/テック/ライフスタイル/ニュース/エンタメ/学術/ポエム/雑談/議論/告知/愚痴/自慢/育児/政治/趣味 など最も近いもの)",
+  "emotion": "感情/トーン(喜び/怒り/悲しみ/問題提起/情報共有/自己開示/共感 など)",
+  "sub_tags": ["細かいタグ3-5個"]
+}`;
+  try {
+    // 軽量モデルで素早く
+    const profileModel = 'gemini-2.5-flash-lite';
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${profileModel}:generateContent?key=${encodeURIComponent(state.cfg.apiKey)}`;
+    const parts = [{ text: prompt }];
+    for (const im of images) parts.push({ inline_data: { mime_type: im.type, data: im.data } });
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts }],
+        generationConfig: { temperature: 0.2, maxOutputTokens: 400, responseMimeType: 'application/json' }
+      })
+    });
+    if (!res.ok) throw new Error('quick-analyze failed');
+    const data = await res.json();
+    const text = data.candidates?.[0]?.content?.parts?.map(p => p.text).filter(Boolean).join('') || '';
+    return robustJsonParse(text);
+  } catch(e) {
+    console.warn('quick analyze failed:', e);
+    return null;
+  }
+}
+
+$('#btn-generate').addEventListener('click', async () => {
+  // Validate per mode + collect images
+  let allImages = [];
+  if (state.mode === 'thread') {
+    const items = state.thread.filter(t => (t.text||'').trim() || t.images.length > 0);
+    if (items.length === 0) {
+      toast('スレッドが空です。発言を入力してください', 'err'); return;
+    }
+    items.forEach(it => allImages.push(...it.images));
+  } else {
+    const src = $('#src-text').value.trim();
+    if (!src && state.images.length === 0) {
+      toast('元ツイートまたは画像を入力してください', 'err'); return;
+    }
+    allImages = state.images.slice();
+  }
+  if (allImages.length > 8) allImages = allImages.slice(0, 8); // safety cap
+
+  if (!state.cfg.apiKey) {
+    toast('Settings → Gemini API Keyを設定してください', 'err'); return;
+  }
+
+  // ensure history loaded for learning
+  if (state.cfg.gasUrl && state.cfg.gasToken && state.history.length === 0) {
+    try { await refreshHistoryQuiet(); } catch(_){}
+  }
+
+  const btn = $('#btn-generate');
+  btn.disabled = true;
+  btn.classList.add('loading');
+  $('#gen-label').innerHTML = '<span class="spin" style="border-color:rgba(255,255,255,0.2);border-top-color:var(--ink-dim)"></span> Analyzing…';
+
+  // progress panel in output area
+  const out = $('#output-area');
+  out.innerHTML = `<div class="progress-card" id="prog-card">
+    <h4>◆ GENERATING ${state.mode === 'thread' ? '· THREAD MODE' : ''}</h4>
+    <div class="progress-log" id="prog-log"></div>
+  </div>`;
+  const log = $('#prog-log');
+  const pushLog = (msg, kind='') => {
+    const d = document.createElement('div');
+    d.className = 'prog-line ' + kind;
+    d.innerHTML = msg;
+    log.appendChild(d);
+    log.scrollTop = log.scrollHeight;
+  };
+
+  const onProgress = (info) => {
+    if (info.phase === 'try') {
+      pushLog(`▸ <b>${esc(info.model)}</b> で送信中… <span class="dim">(試行 ${info.attempt})</span>`);
+      $('#gen-label').innerHTML = `<span class="spin" style="border-color:rgba(0,0,0,0.2);border-top-color:#000"></span> ${esc(info.model)} 試行${info.attempt}`;
+    } else if (info.phase === 'retry') {
+      const sec = (info.nextWaitMs/1000).toFixed(1);
+      pushLog(`<span class="warn">⟳ 失敗 (${esc(info.error)})</span> — <b>${sec}秒後にリトライ</b>`, 'warn');
+    } else if (info.phase === 'switching') {
+      pushLog(`<span class="warn">⤳ <b>${esc(info.from)}</b> 過負荷 → <b>${esc(info.to)}</b> に切替</span>`, 'warn');
+    } else if (info.phase === 'model-exhausted') {
+      pushLog(`<span class="err">✕ ${esc(info.model)} は失敗</span>`, 'err');
+    } else if (info.phase === 'recovered') {
+      pushLog(`<span class="ok">✓ <b>${esc(info.model)}</b> で成功 (試行${info.attempt})</span>`, 'ok');
+    } else if (info.phase === 'profile-cache-hit') {
+      pushLog(`<span class="ok">✓ プロファイルキャッシュ命中 (${info.samples}件のサンプルから生成済み)</span>`, 'ok');
+    } else if (info.phase === 'profile-building') {
+      pushLog(`▸ 類似投稿 <b>${info.samples}件</b> から文体プロファイルを蒸留中…`);
+    }
+  };
+
+  try {
+    const src = state.mode === 'single' ? $('#src-text').value.trim() : '';
+    const totalUsed = state.history.filter(r => r.reply_used || r.quote_used).length;
+
+    // ===== Stage 1: 軽量解析 (履歴があるときだけ) =====
+    let hint = null;
+    let distilledProfile = null;
+
+    if (totalUsed > 0) {
+      // text representation for analysis
+      const analyzeText = state.mode === 'thread'
+        ? state.thread.filter(t => (t.text||'').trim()).map((t,i) => `[${i+1}] ${t.author||'?'}: ${t.text||''}`).join('\n')
+        : src;
+
+      pushLog(`▸ Stage 1: 元ツイートを軽量解析中… <span class="dim">(履歴 ${totalUsed} 件から学習素材を選別)</span>`);
+      hint = await analyzeQuick(analyzeText, allImages.slice(0, 1));
+      if (hint) {
+        pushLog(`<span class="ok">✓ 解析完了:</span> ${esc(hint.category||'?')} / ${esc(hint.emotion||'?')} ${(hint.sub_tags||[]).slice(0,3).map(t=>'<span class="tag" style="font-size:9px">'+esc(t)+'</span>').join(' ')}`);
+
+        // ===== Stage 2: 類似サンプル抽出 + プロファイル蒸留 =====
+        const { similar, recent, allUsed } = selectLearningSamples(hint);
+        pushLog(`▸ Stage 2: 全 ${allUsed.length} 件中、類似度の高い <b>${similar.length}</b> 件を抽出 (+ 直近 ${Math.min(recent.length,6)} 件)`);
+
+        if (similar.length >= 3) {
+          distilledProfile = await buildDistilledProfile(hint, similar, onProgress);
+          if (distilledProfile) {
+            pushLog(`<span class="ok">✓ 文体プロファイル組込み完了</span>`);
+          } else {
+            pushLog(`<span class="warn">⚠ プロファイル蒸留失敗 — 生サンプルのみで生成します</span>`, 'warn');
+          }
+        } else {
+          pushLog(`<span class="dim">  類似サンプル少なめ (${similar.length}件) — 生サンプルのみで生成</span>`);
+        }
+      } else {
+        pushLog(`<span class="warn">⚠ 軽量解析スキップ — 直近サンプルのみで生成</span>`, 'warn');
+      }
+    } else {
+      pushLog(`▸ 学習データなし — ベース生成のみ実行`);
+    }
+
+    // ===== Stage 3: メイン生成 =====
+    pushLog(`▸ Stage 3: メイン生成中…`);
+    const prompt = buildMainPrompt(src, allImages.length>0, hint, distilledProfile);
+    if (!prompt) throw new Error('プロンプト構築失敗');
+    const raw = await callGemini(prompt, allImages, {
+      json: true, temperature: 0.9, maxTokens: 8192, onProgress
+    });
+    pushLog('▸ レスポンスをパース中…');
+    let parsed;
+    try {
+      parsed = robustJsonParse(raw);
+    } catch(e) {
+      pushLog(`<span class="err">JSONパース失敗: ${esc(e.message.slice(0,200))}</span>`, 'err');
+      pushLog(`<span class="warn">部分応答(先頭): ${esc((raw||'').slice(0,300))}</span>`, 'warn');
+      throw new Error('JSONパース失敗 — モデルの応答を解釈できませんでした。再生成してみてください。');
+    }
+    // attach learning metadata for display
+    if (hint) parsed.analysis = parsed.analysis || {};
+    if (parsed.analysis && totalUsed > 0) {
+      parsed.analysis._learning_meta = {
+        total_used: totalUsed,
+        hint_category: hint?.category,
+        hint_emotion: hint?.emotion,
+        profile_used: !!distilledProfile,
+        similar_count: hint ? selectLearningSamples(hint).similar.length : 0
+      };
+    }
+    state.lastAnalysis = parsed.analysis || {};
+    state.lastReplies = parsed.replies || [];
+    state.lastQuotes = parsed.quotes || [];
+    renderResults();
+    toast('Generated ✓');
+  } catch(e) {
+    pushLog(`<span class="err">✕ ${esc(e.message)}</span>`, 'err');
+    toast('生成失敗: ' + e.message, 'err');
+    // keep the progress card visible so user can see what happened
+    const card = $('#prog-card');
+    if (card) {
+      const retry = document.createElement('button');
+      retry.className = 'btn-mini';
+      retry.style.marginTop = '12px';
+      retry.textContent = '↻ もう一度試す';
+      retry.onclick = () => $('#btn-generate').click();
+      card.appendChild(retry);
+    }
+    console.error(e);
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove('loading');
+    $('#gen-label').innerHTML = '▶ Analyze & Generate';
+  }
+});
+
+async function refreshHistoryQuiet() {
+  try {
+    const r = await callGAS('list', { limit: 200 });
+    state.history = r.rows || [];
+    updateStats();
+  } catch(e){}
+}
+
+function renderResults() {
+  const a = state.lastAnalysis || {};
+  const out = $('#output-area');
+
+  // language tag
+  const lang = (a.detected_language || '').toLowerCase();
+  const langName = a.language_name || '';
+  const isNonJa = lang && lang !== 'ja';
+  const langTag = lang ? `<span class="tag lang-tag${isNonJa?' alt':''}">🌐 ${esc(langName || lang.toUpperCase())}${isNonJa ? ' → 日本語訳付き' : ''}</span>` : '';
+
+  const tagsHtml = `
+    ${langTag}
+    ${a.category ? `<span class="tag primary">${esc(a.category)}</span>` : ''}
+    ${(a.sub_tags||[]).map(t => `<span class="tag">${esc(t)}</span>`).join('')}
+    ${a.emotion ? `<span class="tag">${esc(a.emotion)}</span>` : ''}
+    ${a.engagement_score ? `<span class="tag">★${esc(a.engagement_score)}/5</span>` : ''}
+    ${a.caution ? `<span class="tag warn">⚠ ${esc(a.caution)}</span>` : ''}
+  `;
+
+  // source translation (if non-ja source)
+  const srcTrans = (isNonJa && a.source_translation_ja)
+    ? `<div class="src-trans"><div class="src-trans-label">▸ 元ツイートの日本語訳</div><div class="src-trans-text">${esc(a.source_translation_ja)}</div></div>`
+    : '';
+
+  // learning meta indicator
+  const lm = a._learning_meta;
+  const learningHtml = lm ? `
+    <div class="learning-meta">
+      <div class="lm-ico">▣</div>
+      <div class="lm-txt">
+        <b>${lm.total_used}</b>件の学習データを参照
+        ${lm.profile_used ? ` · 類似 <b>${lm.similar_count}</b>件から文体プロファイル蒸留済み` : ''}
+        ${lm.hint_category ? ` · 検出ジャンル: <b>${esc(lm.hint_category)}</b>` : ''}
+      </div>
+    </div>
+  ` : '';
+
+  const replyCards = state.lastReplies.map((r,i) => renderPostCard('reply', i, r)).join('');
+  const quoteCards = state.lastQuotes.map((r,i) => renderPostCard('quote', i, r)).join('');
+
+  const replySection = state.lastReplies.length ? `
+    <div class="gen-section">
+      <h4><span class="pill">REPLY</span> リプライ案 (${state.lastReplies.length})</h4>
+      ${replyCards}
+    </div>` : '';
+
+  const quoteSection = state.lastQuotes.length ? `
+    <div class="gen-section">
+      <h4><span class="pill alt">QUOTE</span> 引用ポスト案 (${state.lastQuotes.length})</h4>
+      ${quoteCards}
+    </div>` : '';
+
+  out.innerHTML = `
+    <div class="analysis-card">
+      <h4>◆ ANALYSIS</h4>
+      <div class="tags">${tagsHtml}</div>
+      <div class="analysis-summary">
+        ${a.summary ? `<b>要点:</b> ${esc(a.summary)}<br>` : ''}
+        ${a.intent ? `<b>意図:</b> ${esc(a.intent)}<br>` : ''}
+        ${(a.key_points||[]).length ? `<b>反応ポイント:</b> ${(a.key_points||[]).map(esc).join(' / ')}` : ''}
+      </div>
+      ${srcTrans}
+      ${learningHtml}
+    </div>
+    ${replySection}
+    ${quoteSection}
+  `;
+
+  bindPostCards();
+}
+
+function renderPostCard(kind, idx, item) {
+  const id = `${kind}-${idx}`;
+  const trans = item.ja_translation && item.ja_translation.trim();
+  const transBlock = trans
+    ? `<details class="ja-trans" open>
+         <summary>🇯🇵 日本語訳</summary>
+         <div class="ja-trans-text">${esc(trans)}</div>
+       </details>`
+    : '';
+  return `<div class="post-card" data-kind="${kind}" data-idx="${idx}" id="card-${id}">
+    <div class="post-card-head">
+      <div class="label">
+        <span class="num">${kind === 'reply' ? 'REPLY' : 'QUOTE'} #${idx+1}</span>
+      </div>
+      <div class="strategy">${esc(item.strategy||'')}</div>
+    </div>
+    <div class="post-card-text" contenteditable="true" data-text="${id}">${esc(item.text||'')}</div>
+    ${transBlock}
+    <div class="post-card-foot">
+      <div class="char-count" data-cc="${id}">0 / 140</div>
+      <div class="post-actions">
+        <button class="btn-mini" data-act="copy" data-id="${id}">⎘ Copy</button>
+        <button class="btn-mini" data-act="regen" data-id="${id}">↻ Regen</button>
+        <button class="btn-mini x" data-act="open-x" data-id="${id}">→ Post on X</button>
+        <button class="btn-mini primary" data-act="record" data-id="${id}">✓ Used This</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function bindPostCards() {
+  // char counts
+  $$('[data-text]').forEach(el => {
+    const id = el.dataset.text;
+    const cc = $(`[data-cc="${id}"]`);
+    const update = () => {
+      const n = tweetCharCount(el.textContent);
+      cc.textContent = `${n} / 140`;
+      cc.classList.toggle('warn', n > 120 && n <= 140);
+      cc.classList.toggle('err', n > 140);
+    };
+    update();
+    el.addEventListener('input', update);
+  });
+
+  // actions
+  $$('[data-act]').forEach(b => b.addEventListener('click', async (e) => {
+    const act = b.dataset.act;
+    const id = b.dataset.id;
+    const textEl = $(`[data-text="${id}"]`);
+    const text = textEl.textContent.trim();
+    const [kind, idxStr] = id.split('-');
+    const idx = +idxStr;
+
+    if (act === 'copy') {
+      await navigator.clipboard.writeText(text);
+      toast('Copied ✓');
+    }
+    if (act === 'open-x') {
+      const url = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(text);
+      window.open(url, '_blank');
+    }
+    if (act === 'regen') {
+      await regenSingle(kind, idx);
+    }
+    if (act === 'record') {
+      await recordPost(kind, idx, text);
+    }
+  }));
+}
+
+async function regenSingle(kind, idx) {
+  const card = $(`#card-${kind}-${idx}`);
+  card.style.opacity = '0.5';
+  try {
+    const a = state.lastAnalysis || {};
+    const learning = buildLearningContext();
+    const tone = $('#opt-tone').value;
+    const length = $('#opt-length').value;
+    const emoji = $('#opt-emoji').value;
+    const langMode = $('#opt-lang').value;
+    const direction = ($('#opt-direction')?.value || '').trim();
+    const detectedLang = a.detected_language || 'ja';
+    const existingTexts = (kind==='reply' ? state.lastReplies : state.lastQuotes).map(r=>r.text);
+
+    let langInstr = '';
+    if (langMode === 'ja') {
+      langInstr = '生成は必ず日本語。ja_translation は空文字。';
+    } else {
+      langInstr = `生成言語は対象と同じ "${detectedLang}"。日本語以外なら自然な日本語訳を ja_translation に含める(日本語なら空文字)。`;
+    }
+
+    let contextStr = '';
+    if (state.mode === 'thread') {
+      const items = state.thread.filter(t => (t.text||'').trim());
+      const targetIdx = (state.replyTarget === 'last') ? items.length - 1 : Math.min(+state.replyTarget, items.length - 1);
+      contextStr = `会話スレッド:
+${items.map((t,i) => `[${i+1}${i===targetIdx?' ★target':(t.isMe?' me':'')}] ${t.author||'?'}: ${t.text||''}`).join('\n')}
+
+★target★(発言${targetIdx+1})への返信を考えます。あなたのユーザーは "${state.cfg.myHandle||''}"。`;
+    } else {
+      const src = $('#src-text').value.trim();
+      contextStr = `元ツイート: 「${src}」`;
+    }
+
+    const directionStr = direction ? `\n★最優先・ユーザー指定の方向性★: 「${direction}」 — この方向で再生成すること。\n` : '';
+
+    const prompt = `${contextStr}
+ジャンル: ${a.category||''} / 感情: ${a.emotion||''} / 要点: ${a.summary||''}
+${directionStr}
+ユーザーの${kind==='reply'?'リプライ':'引用ポスト'}を1案、これまでとは違う切り口で再生成してください。
+- これまでの案 (避けるべき表現): ${JSON.stringify(existingTexts)}
+- トーン: ${tone}, 長さ: ${length}, 絵文字: ${emoji}
+- 言語: ${langInstr}
+${learning}
+
+JSONのみで出力:
+{ "strategy": "切り口(日本語)", "text": "本文(指定言語)", "ja_translation": "本文の日本語訳または空文字" }`;
+    const raw = await callGemini(prompt, [], { json:true, temperature: 1.0, maxTokens: 1500 });
+    const obj = robustJsonParse(raw);
+    if (kind==='reply') state.lastReplies[idx] = obj;
+    else state.lastQuotes[idx] = obj;
+    renderResults();
+    toast('Regenerated ✓');
+  } catch(e) {
+    toast('再生成失敗: '+e.message, 'err');
+  } finally {
+    if (card) card.style.opacity = '1';
+  }
+}
+
+async function recordPost(kind, idx, text) {
+  if (!state.cfg.gasUrl || !state.cfg.gasToken) {
+    toast('Sheet連携の設定が必要です (Setup Guide参照)', 'err');
+    return;
+  }
+  if (!text) { toast('本文が空です', 'err'); return; }
+  const a = state.lastAnalysis || {};
+
+  // build source_text depending on mode
+  let sourceText = '';
+  let imageCount = 0;
+  if (state.mode === 'thread') {
+    // serialize the thread compactly
+    const items = state.thread.filter(t => (t.text||'').trim() || t.images.length>0);
+    const targetIdx = (state.replyTarget === 'last') ? items.length - 1 : Math.min(+state.replyTarget, items.length - 1);
+    sourceText = items.map((t, i) => {
+      const tag = i === targetIdx ? ' [★target]' : (t.isMe ? ' [me]' : '');
+      return `[${i+1}${tag}] ${t.author || '?'}: ${t.text || ''}`;
+    }).join('\n');
+    imageCount = items.reduce((s, t) => s + t.images.length, 0);
+  } else {
+    sourceText = $('#src-text').value.trim();
+    imageCount = state.images.length;
+  }
+
+  const payload = {
+    source_text: sourceText,
+    source_images: imageCount,
+    genre: a.category || '',
+    tone: a.emotion || '',
+    analysis: JSON.stringify(a),
+    reply_drafts: JSON.stringify(state.lastReplies),
+    quote_drafts: JSON.stringify(state.lastQuotes),
+    tone_setting: $('#opt-tone').value,
+    length_setting: $('#opt-length').value,
+    rating: '',
+    memo: state.mode === 'thread' ? 'thread-mode' : ''
+  };
+  payload[kind === 'reply' ? 'reply_used' : 'quote_used'] = text;
+
+  try {
+    await callGAS('append', { payload });
+    toast(`「これで投稿した」を記録しました ✓ (学習データ追加)`);
+    // 新しい記録が増えたので、関連カテゴリのプロファイルキャッシュを失効
+    // (件数ベースのキー `n${count}` 部分のおかげでもともと自動失効するが、明示的にもクリア)
+    const myCat = (a.category||'').toLowerCase();
+    Object.keys(state.profileCache).forEach(k => {
+      if (k.startsWith(myCat + '|')) {
+        delete state.profileCache[k];
+      }
+    });
+    try { localStorage.setItem(LS_PROFILE_CACHE, JSON.stringify(state.profileCache)); } catch(_){}
+    refreshHistoryQuiet();
+    // mark card
+    const card = $(`#card-${kind}-${idx}`);
+    if (card) card.classList.add('selected');
+  } catch(e) {
+    toast('記録失敗: '+e.message, 'err');
+  }
+}
+
+// =========================================================================
+// LIBRARY (style profile - on demand)
+// =========================================================================
+async function renderLibrary() {
+  const wrap = $('#library-content');
+  if (state.history.length === 0) {
+    try { await refreshHistoryQuiet(); } catch(_){}
+  }
+  if (state.history.length === 0) {
+    wrap.innerHTML = '<div class="empty">記録が増えると、ここに学習されたあなたの文体プロファイルが表示されます</div>';
+    return;
+  }
+  wrap.innerHTML = `
+    <div class="learn-bar">
+      <div class="ico">▣</div>
+      <div class="txt"><b>${state.history.length}</b> 件の記録から、あなたの文体プロファイルを抽出します。</div>
+    </div>
+    <button class="generate-btn" style="width:auto;padding:12px 24px" id="btn-build-profile">▶ Build Style Profile</button>
+    <div id="profile-output" style="margin-top:20px"></div>
+  `;
+  $('#btn-build-profile').addEventListener('click', buildStyleProfile);
+}
+
+async function buildStyleProfile() {
+  if (!state.cfg.apiKey) { toast('Gemini API Keyが必要です', 'err'); return; }
+  const out = $('#profile-output');
+  out.innerHTML = '<div class="empty">Analyzing your style…</div>';
+  const samples = state.history
+    .filter(r => r.reply_used || r.quote_used)
+    .slice(0,40)
+    .map(r => `[REPLY]: ${r.reply_used || ''}\n[QUOTE]: ${r.quote_used || ''}`)
+    .join('\n\n');
+  if (!samples.trim()) { out.innerHTML = '<div class="empty">投稿記録がありません</div>'; return; }
+  const prompt = `以下はあるユーザーがX(Twitter)で実際に投稿したリプライと引用ポストのサンプルです。
+このユーザーの文体プロファイルを抽出してください。
+
+${samples}
+
+以下の形式のJSONで出力してください(JSONのみ、説明や記号不要):
+{
+  "voice": "1-2文でこの人の話し方を表現",
+  "tone_keywords": ["トーンを表す形容詞5-7個"],
+  "vocabulary": ["特徴的な語彙・口癖10個"],
+  "punctuation_style": "句読点・改行・記号の癖",
+  "emoji_usage": "絵文字の使い方の傾向",
+  "typical_length": "短文志向 / 標準 / 長文志向 など",
+  "topics": ["よく扱うトピック5個"],
+  "do_more": ["強みとして伸ばすべき点3個"],
+  "avoid": ["避けるべき癖や表現があれば3個"]
+}`;
+  try {
+    const raw = await callGemini(prompt, [], { json:true, temperature:0.5, maxTokens:1500 });
+    const obj = robustJsonParse(raw);
+    state.styleProfile = obj;
+    out.innerHTML = `
+      <div class="analysis-card">
+        <h4>◆ VOICE</h4>
+        <div class="analysis-summary"><b>${esc(obj.voice||'')}</b></div>
+      </div>
+      <div class="analysis-card" style="margin-top:14px">
+        <h4>◆ TONE KEYWORDS</h4>
+        <div class="tags">${(obj.tone_keywords||[]).map(t => `<span class="tag primary">${esc(t)}</span>`).join('')}</div>
+      </div>
+      <div class="analysis-card" style="margin-top:14px">
+        <h4>◆ VOCABULARY · 特徴語彙</h4>
+        <div class="tags">${(obj.vocabulary||[]).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
+      </div>
+      <div class="analysis-card" style="margin-top:14px">
+        <h4>◆ TOPICS</h4>
+        <div class="tags">${(obj.topics||[]).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
+      </div>
+      <div class="analysis-card" style="margin-top:14px">
+        <h4>◆ STYLE NOTES</h4>
+        <div class="analysis-summary">
+          <b>句読点:</b> ${esc(obj.punctuation_style||'')}<br>
+          <b>絵文字:</b> ${esc(obj.emoji_usage||'')}<br>
+          <b>長さ:</b> ${esc(obj.typical_length||'')}
+        </div>
+      </div>
+      <div class="analysis-card" style="margin-top:14px">
+        <h4>◆ STRENGTHS / AVOID</h4>
+        <div class="analysis-summary">
+          <b>伸ばすべき:</b> ${(obj.do_more||[]).map(esc).join(' / ')}<br>
+          <b>避けるべき:</b> ${(obj.avoid||[]).map(esc).join(' / ')}
+        </div>
+      </div>
+    `;
+  } catch(e) {
+    out.innerHTML = `<div class="empty" style="color:var(--err)">${esc(e.message)}</div>`;
+  }
+}
+
+// =========================================================================
+// SETTINGS BUTTONS
+// =========================================================================
+$('#btn-save-cfg').addEventListener('click', saveCfg);
+
+$('#btn-test-api').addEventListener('click', async () => {
+  saveCfg();
+  if (!state.cfg.apiKey) return toast('API Key未設定', 'err');
+  try {
+    const r = await callGemini('「OK」とだけ返してください', [], { maxTokens: 20 });
+    toast('Gemini API ✓ ' + r.slice(0,30), 'ok');
+  } catch(e) { toast('Gemini API ✗ ' + e.message, 'err'); }
+});
+
+$('#btn-test-sheet').addEventListener('click', async () => {
+  saveCfg();
+  try {
+    const r = await callGAS('ping');
+    toast('Sheet/GAS ✓');
+  } catch(e) { toast('Sheet/GAS ✗ ' + e.message, 'err'); }
+});
+
+$('#btn-clear-local').addEventListener('click', () => {
+  if (!confirm('ローカルに保存した設定とキャッシュをすべて削除します。よろしいですか?')) return;
+  localStorage.removeItem(LS_KEY);
+  localStorage.removeItem(LS_HIST_CACHE);
+  localStorage.removeItem(LS_PROFILE_CACHE);
+  toast('Cleared');
+  setTimeout(()=>location.reload(), 600);
+});
+
+$('#btn-clear-profile-cache').addEventListener('click', () => {
+  state.profileCache = {};
+  localStorage.removeItem(LS_PROFILE_CACHE);
+  toast('Profile cache cleared. Next generation will rebuild profile.');
+});
+
+// history search
+$('#hist-search').addEventListener('input', renderHistory);
+$('#hist-filter').addEventListener('change', renderHistory);
+$('#hist-refresh').addEventListener('click', refreshHistory);
+$('#hist-export').addEventListener('click', () => {
+  if (!state.history.length) return toast('No data', 'err');
+  const headers = ['timestamp','genre','source_text','reply_used','quote_used'];
+  const rows = [headers.join(',')];
+  state.history.forEach(r => {
+    rows.push(headers.map(h => `"${String(r[h]||'').replace(/"/g,'""')}"`).join(','));
+  });
+  const blob = new Blob([rows.join('\n')], { type:'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `replyforge-${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+});
+
+// copy gas code
+$('#copy-gas-code').addEventListener('click', () => {
+  const code = $('#gas-code-block').textContent;
+  navigator.clipboard.writeText(code);
+  toast('GAS code copied ✓');
+});
+
+// =========================================================================
+// CLOCK
+// =========================================================================
+function tick() {
+  const d = new Date();
+  const t = d.toTimeString().slice(0,8);
+  $('#now-time').textContent = t + ' JST';
+}
+setInterval(tick, 1000); tick();
+
+// =========================================================================
+// INIT
+// =========================================================================
+loadCfg();
+// load cached history
+try {
+  const cached = JSON.parse(localStorage.getItem(LS_HIST_CACHE) || '[]');
+  if (cached.length) { state.history = cached; updateStats(); }
+} catch(_){}
+// load profile cache
+try {
+  const pc = JSON.parse(localStorage.getItem(LS_PROFILE_CACHE) || '{}');
+  state.profileCache = pc || {};
+} catch(_){}
+// auto refresh history if configured (or if hosted on GAS itself)
+if ((isHostedOnGas() || state.cfg.gasUrl) && state.cfg.gasToken) {
+  refreshHistoryQuiet();
+}
+</script>
+
+</body>
+</html>
